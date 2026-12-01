@@ -38,6 +38,7 @@ hide 6b22178  Recording mode for the maintainer's screen recordings; visitors se
 hide 583178c  Favicon link on the FAQs page; a tab icon, not visitor news.
 hide ffba834  Loads recording mode on the new About page; covered by 384ec90's line.
 hide d843eec  Wording fixes on the new Get Involved page before it shipped; covered by f329539's line.
+hide 1c64255  A link to Ask the Docent at the top of the Get Involved page; too small for visitor news.
 
 say a193764 Short video clips now play under more than 70 answers, starting at the moment that answers the question.
 say aac516b Museum pages now show their answers' videos.
