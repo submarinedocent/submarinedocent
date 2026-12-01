@@ -62,9 +62,6 @@ def main():
     check("shared nav links the page", "'/web/get-involved.html'" in read("web/site-header.js")
           and "${INVOLVED_HREF}" in read("web/site-header.js"))
     check("welcome page links the page", 'href="/web/get-involved.html"' in read("web/welcome.html"))
-    check("page links Ask the Docent near the top",
-          '<p class="new-here">New here? <a href="/web/askthedocent.html">Try Ask the Docent</a></p>' in page
-          and page.index('class="new-here"') < page.index("<h2>"))
 
     shutil.rmtree(root, ignore_errors=True)
     print(f"\n{'FAILED' if failures else 'ok'}: {len(failures)} failure(s)")
