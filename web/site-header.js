@@ -6,6 +6,7 @@
  *     title:    'Submarine Museums',          // hero h1
  *     subtitle: 'Preserved submarines…',     // hero subtitle paragraph
  *     feedback: 'Know of a museum to add?',  // optional custom feedback prompt (sentence before the link)
+ *     hero:     false,                       // optional: banner and nav only, for a page with its own title bar
  *   });
  *
  * Call this before </body>. The function inserts the disclaimer, nav, and
@@ -14,6 +15,7 @@
 const SiteHeader = (() => {
   const BRAND_HREF  = '/web/faqs.html';
   const BRAND_TEXT  = 'Home';
+  const ASK_HREF    = '/web/askthedocent.html';
   const ABOUT_HREF  = '/web/about.html';
   const INVOLVED_HREF = '/web/get-involved.html';
   const FEEDBACK_HREF = '/web/contact.html';
@@ -25,17 +27,12 @@ const SiteHeader = (() => {
       title    = '',
       subtitle = '',
       feedback = DEFAULT_FEEDBACK,
+      hero     = true,
     } = options;
 
-    const html = `
-      <div class="site-warning">${WARNING_TEXT}</div>
-      <nav id="topnav">
-        <a class="topnav-brand" href="${BRAND_HREF}">${BRAND_TEXT}</a>
-        <div class="topnav-links">
-          <a href="${ABOUT_HREF}">About</a>
-          <a href="${INVOLVED_HREF}">Get Involved</a>
-        </div>
-      </nav>
+    // The Ask the Docent page keeps its own compact title bar so the
+    // microphone stays near the top of a phone screen (30 Nov 2026).
+    const heroHtml = !hero ? '' : `
       <div id="site-hero">
         <h1>${title}</h1>
         ${subtitle ? `<p class="site-hero-subtitle">${subtitle}</p>` : ''}
@@ -43,7 +40,18 @@ const SiteHeader = (() => {
           💡 <strong>Help us improve!</strong> ${feedback}
           <a href="${FEEDBACK_HREF}">Share your feedback</a> to help us make this resource better.
         </div>
-      </div>
+      </div>`;
+
+    const html = `
+      <div class="site-warning">${WARNING_TEXT}</div>
+      <nav id="topnav">
+        <a class="topnav-brand" href="${BRAND_HREF}">${BRAND_TEXT}</a>
+        <div class="topnav-links">
+          <a href="${ASK_HREF}">Ask the Docent</a>
+          <a href="${ABOUT_HREF}">About</a>
+          <a href="${INVOLVED_HREF}">Get Involved</a>
+        </div>
+      </nav>${heroHtml}
     `;
 
     const wrapper = document.createElement('div');
