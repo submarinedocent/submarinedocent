@@ -4,6 +4,7 @@ page that uses the shared header, and every link served.
 
 Ask the Docent joined the nav on 30 November 2026, and the Ask the Docent page
 moved to the shared header then, keeping its own title bar (hero: false).
+The banner was softened on 1 December 2026; its link must reach a visitor page.
 
     python3 _test/test_site_nav.py
 """
@@ -42,6 +43,13 @@ def main():
     used = re.findall(r'href="\$\{(\w+)\}"', nav)
     targets = [hrefs[u] for u in used]
     check("Ask the Docent links its page", hrefs.get("ASK_HREF") == "/web/askthedocent.html", hrefs)
+    # The banner (softened 1 Dec 2026) links visitors somewhere to write in.
+    # feedback.html was proposed first and is an admin page, so the link is
+    # also checked against ADMIN_PAGE_PATHS below.
+    warning = re.search(r"const WARNING_TEXT = (.*?);\n", header, re.S).group(1)
+    check("banner reads New and growing", "<strong>New and growing.</strong> Some answers are still being checked." in warning, warning)
+    banner_links = [hrefs[u] for u in re.findall(r'href="\$\{(\w+)\}"', warning)]
+    check("banner links one page", len(banner_links) == 1, banner_links)
 
     pages = [p for p in subprocess.run(["git", "ls-files", "web/*.html"], cwd=REPO, capture_output=True,
                                        text=True).stdout.split() if "SiteHeader.render" in read(p)]
@@ -62,6 +70,9 @@ def main():
     client = TestClient(m.app)
     for t in targets:
         check(f"nav link {t} is served", client.get(t).status_code == 200)
+    for t in banner_links:
+        check(f"banner link {t} is served", client.get(t).status_code == 200)
+        check(f"banner link {t} is a visitor page, not an admin page", t not in m.ADMIN_PAGE_PATHS)
     shutil.rmtree(root, ignore_errors=True)
     print(f"\n{'FAILED' if failures else 'ok'}: {len(failures)} failure(s)")
     sys.exit(1 if failures else 0)

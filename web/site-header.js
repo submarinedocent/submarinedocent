@@ -20,7 +20,10 @@ const SiteHeader = (() => {
   const INVOLVED_HREF = '/web/get-involved.html';
   const FEEDBACK_HREF = '/web/contact.html';
   const DEFAULT_FEEDBACK = 'Can\'t find what you\'re looking for? Have corrections or suggestions?';
-  const WARNING_TEXT = '<strong>Work in progress:</strong> this site is still being developed, and some content and historical data remain unverified.';
+  // Softened for the film launch (1 Dec 2026); the link goes to the visitor
+  // contact form, not feedback.html, which is an admin page.
+  const WARNING_TEXT = '<strong>New and growing.</strong> Some answers are still being checked. ' +
+    `<a href="${FEEDBACK_HREF}">Tell us what you'd like to ask.</a>`;
 
   function render(options = {}) {
     const {
