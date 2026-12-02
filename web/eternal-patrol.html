@@ -266,7 +266,7 @@
         <input type="text" id="search" placeholder="e.g., USS Shark or SS-174">
       </div>
     </div>
-    <div class="era-header">Submarines Lost WW2</div>
+    <div class="era-header" id="era-heading">Submarines Lost</div>
     <div class="table-scroll">
     <table class="boat-table">
       <thead>
@@ -469,6 +469,13 @@
         document.body.appendChild(modal);
       }
 
+      const ERA_HEADINGS = {
+        'all': 'Submarines Lost, All Eras',
+        'pre-ww2': 'Submarines Lost Before WW2',
+        'ww2': 'Submarines Lost in WW2',
+        'post-ww2': 'Submarines Lost After WW2',
+      };
+
       async function main() {
         const data = await fetchSubmarines();
         const params = new URLSearchParams(window.location.search);
@@ -483,6 +490,9 @@
           const era = document.getElementById('era').value;
           const search = document.getElementById('search').value.trim().toLowerCase();
           const filtered = filterData(data, era, search);
+          // The heading names the era the table is showing (Irving, 2 Dec
+          // 2026); it said "Submarines Lost WW2" under every filter.
+          document.getElementById('era-heading').textContent = ERA_HEADINGS[era] || 'Submarines Lost';
           renderStats(filtered);
           renderTable(filtered);
         }
