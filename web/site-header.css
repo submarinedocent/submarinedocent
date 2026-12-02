@@ -18,6 +18,13 @@
   color: #493600;
 }
 
+.site-warning a {
+  color: #493600;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 #topnav {
   background: #1a1f2e;
   color: #e6edf3;

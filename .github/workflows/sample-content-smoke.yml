@@ -107,6 +107,8 @@ jobs:
       - name: Get Involved page test
         run: python3 _test/test_get_involved_route.py
 
+      - name: Visitor rate limits, signed spoken answers, size limits
+        run: python3 _test/test_rate_limits.py
       - name: Shared site nav test
         run: python3 _test/test_site_nav.py
         env:

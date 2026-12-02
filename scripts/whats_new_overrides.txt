@@ -38,6 +38,9 @@ hide 6b22178  Recording mode for the maintainer's screen recordings; visitors se
 hide 583178c  Favicon link on the FAQs page; a tab icon, not visitor news.
 hide ffba834  Loads recording mode on the new About page; covered by 384ec90's line.
 hide d843eec  Wording fixes on the new Get Involved page before it shipped; covered by f329539's line.
+hide 356d54f  Rate limits, signed spoken answers and size limits; an ordinary visitor sees no change.
+hide d4f6b46  Get Involved reads its FAQ count from the live corpus; the number shown is unchanged.
+hide 93aa576  Favicon link on 21 pages; a tab icon, not visitor news.
 hide 1c64255  A link to Ask the Docent at the top of the Get Involved page; too small for visitor news.
 
 say a193764 Short video clips now play under more than 70 answers, starting at the moment that answers the question.
@@ -46,3 +49,4 @@ say 384ec90 The welcome page is now a single screen that gets you to Ask the Doc
 say f329539 A new Get Involved page explains how you can help keep this project going, from code to research to museum work. It is linked from the menu at the top of every page and from the welcome page.
 say 7b67f5b Ask the Docent is now in the menu at the top of every page.
 hide 0b119e6 Eternal Patrol table scrolls inside its own box on phones; layout fix, not visitor news.
+hide a2451ad  Site banner softened to "New and growing" for the film launch; a tone change, not visitor news.
