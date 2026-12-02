@@ -1419,16 +1419,24 @@
   <script>
     'use strict';
 
+    // Keyed by the exact category titles in dieselsubs_faq_categories.jsonl
+    // ("U. S.", with the space).  The old keys said "US" and never matched,
+    // so nine cards fell back to 📄 (fixed 1 Dec 2026).  _test/test_category_icons.py
+    // fails if a seed category has no icon here.
     const CAT_ICONS = {
       'Hull and Compartments': '⚙️',
-      'US WW2 Subs in General': '🚢',
-      'Operating US Subs in WW2': '✅',
+      'U. S. WW2 Subs in General': '🚢',
+      'Operating U. S. Subs in WW2': '🎛️',
+      'Crews Aboard U. S. Subs in WW2': '👥',
+      'Life Aboard U. S. WW2 Subs': '🏠',
       'Attacks and Battles, Small and Large': '🎯',
-      'Crews Aboard US Subs in WW2': '👥',
-      'Life Aboard US WW2 Subs': '🏠',
+      'Navigation': '🧭',
       'Diving and Surfacing': '🌊',
+      'Guns': '💣',
+      'Boat Histories': '📜',
       'Torpedoes': '💥',
-      'Japanese Submarines': '🔱',
+      'Japanese Submarines and Torpedoes': '🎌',
+      'Stories and More': '📖',
     };
 
     let allGroups = [];
