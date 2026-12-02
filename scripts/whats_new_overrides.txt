@@ -49,3 +49,4 @@ say 384ec90 The welcome page is now a single screen that gets you to Ask the Doc
 say f329539 A new Get Involved page explains how you can help keep this project going, from code to research to museum work. It is linked from the menu at the top of every page and from the welcome page.
 say 7b67f5b Ask the Docent is now in the menu at the top of every page.
 hide 0b119e6 Eternal Patrol table scrolls inside its own box on phones; layout fix, not visitor news.
+hide a2451ad  Site banner softened to "New and growing" for the film launch; a tone change, not visitor news.
