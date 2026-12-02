@@ -10,6 +10,8 @@
 
   <style>
     body {
+      /* site-header.css asks for this: the banner and nav run edge to edge. */
+      margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background: #f6f8fa;
       color: #24292e;
@@ -133,6 +135,30 @@
       border-bottom: none;
     }
 
+    /* The table is wider than a phone; it scrolls inside this box instead
+       of pushing the whole page sideways (30 Nov 2026). */
+    .table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    @media (max-width: 600px) {
+      .container { padding: 20px 12px; }
+      .filter-bar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        padding: 14px 16px;
+      }
+      .filter-bar > div { display: flex; flex-direction: column; }
+      .filter-bar select,
+      .filter-bar input { width: 100%; box-sizing: border-box; }
+      .boat-table th,
+      .boat-table td { padding: 8px 6px; }
+      .boat-table td:nth-child(2),
+      .boat-table th:nth-child(2) { min-width: 0; width: auto; }
+    }
+
     .boat-link {
       color: #0366d6;
       text-decoration: none;
@@ -240,6 +266,7 @@
       </div>
     </div>
     <div class="era-header">Submarines Lost WW2</div>
+    <div class="table-scroll">
     <table class="boat-table">
       <thead>
         <tr>
@@ -254,6 +281,7 @@
         <!-- Dynamic rows will be inserted here -->
       </tbody>
     </table>
+    </div>
     <div class="alert">No submarines found matching your criteria.</div>
     <script>
       async function fetchSubmarines() {
