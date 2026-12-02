@@ -319,9 +319,13 @@
         document.getElementById('stat-lives').textContent = stats.totalLives.toLocaleString();
       }
 
+      const ERA_RECORD_VALUE = { 'pre-ww2': 'pre-wwii', 'ww2': 'wwii', 'post-ww2': 'post-wwii' };
+
       function filterData(data, era, search) {
         return data.filter(boat => {
-          const eraMatch = (era === 'all') || (boat.era === era || (era === 'pre-ww2' && boat.era === 'pre-wwii'));
+          // The menu says ww2, the records say wwii (found 2 Dec 2026: only
+          // pre-ww2 was translated, so WW2 and Post WW2 showed no boats).
+          const eraMatch = (era === 'all') || boat.era === era || boat.era === ERA_RECORD_VALUE[era];
           const searchMatch = !search || (
             boat.name.toLowerCase().includes(search) ||
             boat.designation.toLowerCase().includes(search) ||
