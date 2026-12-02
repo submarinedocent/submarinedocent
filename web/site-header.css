@@ -56,6 +56,14 @@
   text-decoration: underline;
 }
 
+/* Four nav items (Home, Ask the Docent, About, Get Involved) fit one row at
+   390 px; below 400 px the spacing and text tighten so they still do at 320. */
+@media (max-width: 400px) {
+  #topnav { padding: 0 12px; gap: 8px; }
+  .topnav-brand { font-size: 14px; }
+  .topnav-links { gap: 8px; font-size: 13px; }
+}
+
 .site-header-copy-btn {
   padding: 6px 12px;
   border-radius: 8px;

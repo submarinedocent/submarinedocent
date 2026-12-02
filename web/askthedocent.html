@@ -701,9 +701,8 @@
 
 <body>
 
-  <div class="site-warning"><strong>Work in progress:</strong> this site is still being developed, and some content and
-    historical data remain unverified.</div>
-
+  <!-- The Work in progress banner and the site nav come from SiteHeader.render
+       at the end of the page, like every other page; this title bar stays. -->
   <header>
     <div style="flex:1"></div>
     <div style="text-align:center">
@@ -2292,8 +2291,10 @@
     showSuggestions();
   </script>
   <script src="/web/site-footer.js"></script>
+  <script src="/web/site-header.js"></script>
   <script>
     SiteFooter.render();
+    SiteHeader.render({ hero: false });
   </script>
 </body>
 
