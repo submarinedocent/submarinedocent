@@ -50,3 +50,4 @@ say f329539 A new Get Involved page explains how you can help keep this project 
 say 7b67f5b Ask the Docent is now in the menu at the top of every page.
 hide 0b119e6 Eternal Patrol table scrolls inside its own box on phones; layout fix, not visitor news.
 hide a2451ad  Site banner softened to "New and growing" for the film launch; a tone change, not visitor news.
+hide 3db47e3  Icons on the FAQ category cards; a look, not visitor news.
