@@ -1,6 +1,64 @@
 {
   "entries": [
     {
+      "week_ending": "2026-12-04",
+      "from": "2026-11-27",
+      "to": "2026-12-04",
+      "generated": "2026-12-04T09:42:26-08:00",
+      "commits_total": 30,
+      "commits_listed": 4,
+      "totals": [
+        {
+          "label": "Answers",
+          "was": 377,
+          "now": 377
+        },
+        {
+          "label": "Videos",
+          "was": 103,
+          "now": 103
+        },
+        {
+          "label": "Museums listed",
+          "was": 20,
+          "now": 20
+        },
+        {
+          "label": "Museum pages",
+          "was": 2,
+          "now": 2
+        }
+      ],
+      "groups": [
+        {
+          "area": "Ask the Docent",
+          "changes": [
+            {
+              "sha": "7b67f5b",
+              "summary": "Ask the Docent is now in the menu at the top of every page."
+            }
+          ]
+        },
+        {
+          "area": "Pages and layout",
+          "changes": [
+            {
+              "sha": "0ae5f45",
+              "summary": "A short film by Anthropic features this site. Watch it on the About page."
+            },
+            {
+              "sha": "f329539",
+              "summary": "A new Get Involved page explains how you can help keep this project going, from code to research to museum work. It is linked from the menu at the top of every page and from the welcome page."
+            },
+            {
+              "sha": "384ec90",
+              "summary": "The welcome page is now a single screen that gets you to Ask the Docent, the FAQs or Eternal Patrol in one click. Everything that used to sit below it, from the spoken welcome to the acknowledgments, now has its own About page."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "week_ending": "2026-11-20",
       "from": "2026-11-13",
       "to": "2026-11-20",
