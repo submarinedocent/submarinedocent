@@ -80,6 +80,11 @@
     .ar-note { font-size: 13px; margin-top: 10px; padding: 8px 10px; border-radius: 6px; }
     .ar-note.info { background: rgba(88, 166, 255, 0.10); }
     .ar-note.bad { background: rgba(248, 81, 73, 0.12); }
+    .ar-done { font-size: 14px; margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; line-height: 1.5;
+               background: rgba(63, 185, 80, 0.12); border: 1px solid rgba(63, 185, 80, 0.45); }
+    .ar-item .ar-done { margin: 0 0 12px; }
+    .ar-done a { color: #58a6ff; }
+    .ar-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .ar-form { margin-top: 10px; padding: 10px; border: 1px dashed #30363d; border-radius: 8px; }
     .ar-form .ar-option { background: transparent; }
     /* While Edit then apply is open, the rest of the card is locked and dimmed,
@@ -131,6 +136,7 @@
       </div>
       <label class="ar-who">Your initials <input id="ar-initials" maxlength="20" autocomplete="off"></label>
     </div>
+    <div id="ar-live" class="ar-sr" aria-live="polite"></div>
     <div id="ar-list"><p class="ar-empty">Loading…</p></div>
   </div>
 
@@ -149,6 +155,14 @@
     const isAnswer = f => f.type === 'point_to_faq' || f.type === 'new_faq';
     const usable = f => f && f.status === 'open' && f.type !== 'factual' && !f.fits;
     let pollTimer = null;
+    // After an action, a line saying what was done, shown where the card was
+    // (or on the card, if it stays open) until the next action or a refresh.
+    // card id -> { tab, index, make }; make() builds the line afresh on each render.
+    const done = new Map();
+    // Applies still running on the server: card id -> { index, seen, order, question }.
+    // An apply answers 202 at once and finishes in the background, so the line
+    // waits for the History entry the apply writes.
+    const pending = new Map();
 
     // The last initials used in this browser, filled in for the next action and
     // still editable.  Kept in this browser only; the server stores initials
@@ -214,15 +228,98 @@
       return payload;
     }
 
-    async function act(path, body, errBox, after) {
+    // then(payload) runs on success, before the reload: it records what to confirm.
+    async function act(path, body, errBox, after, then) {
       if (!who()) { errBox.textContent = 'Enter your initials at the top first.'; initials.focus(); return; }
       errBox.textContent = '';
+      done.clear();
       try {
-        await call(path, Object.assign({ by: who() }, body || {}));
+        const payload = await call(path, Object.assign({ by: who() }, body || {}));
         rememberInitials(who());
         if (after) after();
+        if (then) then(payload);
         await load(true);
       } catch (e) { errBox.textContent = e.message; }
+    }
+
+    // ── Confirmations ──
+    const short = q => (q.length > 70 ? q.slice(0, 70).trimEnd() + '…' : q);
+    const numbers = (order, fixes) => fixes.map(f => order.indexOf(f.id) + 1).join(', ');
+    const optionWord = fixes => (fixes.length === 1 ? 'Option ' : 'Options ');
+    function tabLink(name, label) {
+      return el('a', { href: '#', onclick: e => { e.preventDefault(); tab = name; render(); window.scrollTo(0, 0); } }, label);
+    }
+    // Opens in a new tab, so this page keeps its place in the list.
+    const faqLink = id => el('a', { href: '/web/faq_editor.html?id=' + encodeURIComponent(id), target: '_blank', rel: 'noopener' }, id);
+    const reviewLink = () => el('a', { href: '/web/review.html', target: '_blank', rel: 'noopener' }, 'FAQ Review');
+    const draftId = (itemId, fixId) => 'der_review_' + itemId.slice(itemId.indexOf('_') + 1) + '_' + fixId;
+
+    function announce(node) {
+      const live = document.getElementById('ar-live');
+      live.textContent = '';
+      setTimeout(() => { live.textContent = node.textContent; }, 50);
+    }
+    function confirmLine(id, tabName, index, make) {
+      done.set(id, { tab: tabName, index, make });
+      announce(make());
+    }
+
+    function appliedParts(h, f) {
+      if (f.type === 'new_faq') {
+        return ['new FAQ draft "', f.title, '" (', el('code', {}, draftId(h.item_id, f.id)), ') created. It is listed under ',
+          tabLink('editor', 'For the editor'), ', and its answer is written in ', reviewLink()];
+      }
+      if (f.type === 'point_to_faq') return ['phrasing "', f.phrasing, '" added to ', faqLink(f.faq_id)];
+      return [f.field === 'title' ? 'title' : 'answer text', ' of ', faqLink(f.faq_id), ' edited'];
+    }
+
+    function appliedLine(h, p) {
+      const kids = ['Applied to "', short(h.question), '": '];
+      h.chosen.forEach((f, i) => kids.push(i ? '; ' : '', ...appliedParts(h, f)));
+      kids.push('.');
+      if (h.not_chosen.length) kids.push(' ', optionWord(h.not_chosen), numbers(p.order, h.not_chosen), ' closed as not chosen.');
+      if ((h.left_open || []).length) kids.push(' ', optionWord(h.left_open), numbers(p.order, h.left_open), ' stay open on this card.');
+      kids.push(' Undo is in ', tabLink('history', 'History'), '.');
+      return el('div', { class: 'ar-done' }, ...kids);
+    }
+
+    function startPending(item) {
+      pending.set(item.id, {
+        index: data.open.findIndex(x => x.id === item.id),
+        seen: data.history.filter(h => h.item_id === item.id).length,
+        order: item.fixes.map(f => f.id), question: item.question,
+      });
+    }
+
+    // After each load: an apply that has written its History entry gets its
+    // line; one the check stopped drops out, since its card says why.
+    function settlePending() {
+      for (const [id, p] of [...pending]) {
+        const mine = data.history.filter(h => h.item_id === id);
+        if (mine.length > p.seen) {
+          pending.delete(id);
+          if (mine[0].action === 'applied') confirmLine(id, 'open', p.index, () => appliedLine(mine[0], p));
+          continue;
+        }
+        const item = data.open.find(x => x.id === id);
+        if (!item || !item.check || item.check.state !== 'checking') pending.delete(id);
+      }
+    }
+
+    function dismissedLine(item, closed) {
+      const order = item.fixes.map(f => f.id);
+      return el('div', { class: 'ar-done' }, 'Dismissed "', short(item.question), '": ', optionWord(closed),
+        numbers(order, closed), ' closed. The reason is in ', tabLink('history', 'History'), '.');
+    }
+
+    function undoneLine(h) {
+      const restored = h.changes.filter(c => c.before).map(c => c.chunk_id);
+      const removed = h.changes.filter(c => !c.before).map(c => c.chunk_id);
+      const kids = ['Undone: "', short(h.question), '".'];
+      if (restored.length) kids.push(' Restored ', ...restored.flatMap((id, i) => [i ? ', ' : '', faqLink(id)]), ' as before the apply.');
+      if (removed.length) kids.push(' Removed draft ', ...removed.flatMap((id, i) => [i ? ', ' : '', el('code', {}, id)]), '.');
+      kids.push(' The options reopened: the card is back in ', tabLink('open', 'Open'), '.');
+      return el('div', { class: 'ar-done' }, ...kids);
     }
 
     function fixSummary(f) {
@@ -357,9 +454,10 @@
           class: 'ar-btn warn', onclick: () => {
             if (!anyway.value.trim()) { err.textContent = 'Initials are required to apply anyway.'; return; }
             err.textContent = '';
+            done.clear();
             const by = anyway.value.trim();
             call(`/admin/answer-review/${item.id}/apply`, { by, override: true, fix_ids: c.fix_ids, edits: cores(c.fixes) })
-              .then(() => { rememberInitials(by); return load(true); }).catch(e => { err.textContent = e.message; });
+              .then(() => { rememberInitials(by); startPending(item); return load(true); }).catch(e => { err.textContent = e.message; });
           }
         }, 'Apply anyway'), err));
       return box;
@@ -450,7 +548,7 @@
             if (!chosen.length) { errBox.textContent = 'Choose an answer fix or tick a text edit.'; return; }
             const edits = {};
             for (const f of chosen) edits[f.id] = Object.assign({ type: f.type }, d.fields[f.id]);
-            act(`/admin/answer-review/${item.id}/apply`, { fix_ids: chosen.map(f => f.id), edits }, errBox, () => closeEdit(item.id));
+            act(`/admin/answer-review/${item.id}/apply`, { fix_ids: chosen.map(f => f.id), edits }, errBox, () => closeEdit(item.id), () => startPending(item));
           }
         }, 'Apply the chosen, as edited'),
         el('button', {
@@ -473,7 +571,14 @@
       return el('div', { class: 'ar-form' },
         el('label', {}, 'Dismiss the whole card: one line on why'), reason,
         el('div', { class: 'ar-actions' },
-          el('button', { class: 'ar-btn', onclick: () => act(`/admin/answer-review/${item.id}/dismiss`, { reason: reason.value }, errBox, () => forms.delete(item.id + ':dismiss')) }, 'Dismiss'),
+          el('button', {
+            class: 'ar-btn', onclick: () => {
+              const index = data.open.findIndex(x => x.id === item.id);
+              const closed = item.fixes.filter(f => f.status === 'open');
+              act(`/admin/answer-review/${item.id}/dismiss`, { reason: reason.value }, errBox, () => forms.delete(item.id + ':dismiss'),
+                () => confirmLine(item.id, 'open', index, () => dismissedLine(item, closed)));
+            }
+          }, 'Dismiss'),
           el('button', { class: 'ar-btn', onclick: () => { forms.delete(item.id + ':dismiss'); render(); } }, 'Cancel')));
     }
 
@@ -526,7 +631,7 @@
         actions.append(
           el('button', {
             class: 'ar-btn primary', disabled: busy || !ids.length,
-            onclick: () => act(`/admin/answer-review/${item.id}/apply`, { fix_ids: chosenIds(item) }, errBox)
+            onclick: () => act(`/admin/answer-review/${item.id}/apply`, { fix_ids: chosenIds(item) }, errBox, null, () => startPending(item))
           }, ids.length ? `Apply ${ids.length === 1 ? 'the chosen fix' : 'the ' + ids.length + ' chosen fixes'}` : 'Apply'),
           el('button', { class: 'ar-btn', disabled: busy, onclick: () => openEdit(item) }, 'Edit then apply'));
       }
@@ -582,7 +687,8 @@
           }
           const err = el('div', { class: 'ar-err' });
           const undo = h.can_undo ? el('button', {
-            class: 'ar-btn', onclick: () => act(`/admin/answer-review/${h.item_id}/undo`, {}, err)
+            class: 'ar-btn', onclick: () => act(`/admin/answer-review/${h.item_id}/undo`, {}, err, null,
+              () => confirmLine(h.item_id, 'history', 0, () => undoneLine(h)))
           }, 'Undo') : '';
           return el('tr', {}, el('td', { class: 'mono' }, h.at), el('td', {}, h.by || ''),
             el('td', {}, el('span', { class: 'pill ' + h.action }, h.action)), el('td', {}, h.question), detail, el('td', {}, undo, err));
@@ -597,13 +703,29 @@
       });
       const target = document.getElementById('ar-list');
       target.replaceChildren();
-      if (tab === 'history') { target.append(historyTable()); return; }
+      const lines = [...done].filter(([, d]) => d.tab === tab);
+      if (tab === 'history') {
+        for (const [, d] of lines) target.append(d.make());
+        target.append(historyTable());
+        return;
+      }
       const items = data[tab];
+      // A card that left the list gets its line where it was; one still listed
+      // (text edits left open) carries its line at the top of the card.
+      const gone = lines.filter(([id]) => !items.some(x => x.id === id)).sort((a, b) => a[1].index - b[1].index);
+      const at = i => gone.filter(([, d]) => Math.min(Math.max(d.index, 0), items.length) === i).forEach(([, d]) => target.append(d.make()));
+      items.forEach((item, i) => {
+        at(i);
+        const card = itemCard(item);
+        const own = done.get(item.id);
+        if (own && own.tab === tab) card.prepend(own.make());
+        target.append(card);
+      });
+      at(items.length);
       if (!items.length) {
         target.append(el('p', { class: 'ar-empty' }, tab === 'open' ? 'Nothing open.' : 'Nothing waiting for the editor.'));
         return;
       }
-      items.forEach(i => target.append(itemCard(i)));
       if (scrollToForm) {
         const form = target.querySelector(`[data-edit="${scrollToForm}"]`);
         scrollToForm = null;
@@ -626,6 +748,7 @@
         const res = await fetch(API + '/admin/answer-review', { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         data = await res.json();
+        settlePending();
       } catch (e) {
         document.getElementById('ar-list').replaceChildren(el('p', { class: 'ar-err' }, 'Could not load: ' + e.message));
         return;

@@ -937,6 +937,10 @@
         }
         applyFilter();
         document.getElementById('loading').classList.add('hidden');
+        // ?id=faq_123 opens that record: other admin pages link to one FAQ this way.
+        const wanted = new URLSearchParams(location.search).get('id');
+        const hit = wanted && allFaqs.find(e => e.chunk_id === wanted);
+        if (hit) selectEntry(hit);
       } catch (e) {
         document.getElementById('loading').textContent = `Error loading FAQs: ${e.message}`;
       }
