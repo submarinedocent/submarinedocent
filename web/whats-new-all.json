@@ -1,6 +1,298 @@
 {
   "entries": [
     {
+      "week_ending": "2026-12-04",
+      "from": "2026-11-27",
+      "to": "2026-12-04",
+      "generated": "2026-12-04T09:42:26-08:00",
+      "commits_total": 30,
+      "commits_listed": 4,
+      "commits": [
+        {
+          "sha": "5f16d1c",
+          "summary": "What's New: say line for the Anthropic film",
+          "date": "2026-12-03T12:49:09-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "the commit asked to be hidden"
+        },
+        {
+          "sha": "0ae5f45",
+          "summary": "Welcome and About pages: embed Anthropic's film about the site",
+          "date": "2026-12-03T12:49:09-08:00",
+          "area": "Pages and layout",
+          "files": 2,
+          "public": true,
+          "reason": "",
+          "public_wording": [
+            "A short film by Anthropic features this site. Watch it on the About page."
+          ]
+        },
+        {
+          "sha": "aa21f31",
+          "summary": "Eternal Patrol: the WW2 and Post WW2 filters show their boats",
+          "date": "2026-12-02T06:28:15-08:00",
+          "area": "Pages and layout",
+          "files": 3,
+          "public": false,
+          "reason": "the commit asked to be hidden"
+        },
+        {
+          "sha": "ee0d59d",
+          "summary": "Eternal Patrol: the table heading names the era the filter shows",
+          "date": "2026-12-02T06:27:55-08:00",
+          "area": "Pages and layout",
+          "files": 1,
+          "public": false,
+          "reason": "the commit asked to be hidden"
+        },
+        {
+          "sha": "112ee70",
+          "summary": "What's New: hide the FAQ category icons",
+          "date": "2026-12-01T18:00:46-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "3db47e3",
+          "summary": "FAQs page: every category card gets its own icon",
+          "date": "2026-12-01T18:00:46-08:00",
+          "area": "Answers",
+          "files": 3,
+          "public": false,
+          "reason": "Icons on the FAQ category cards; a look, not visitor news."
+        },
+        {
+          "sha": "aacca40",
+          "summary": "What's New: hide the softened site banner",
+          "date": "2026-12-01T17:08:49-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "a2451ad",
+          "summary": "Site banner: \"New and growing\", with a link to write in",
+          "date": "2026-12-01T17:08:49-08:00",
+          "area": "Ask the Docent",
+          "files": 4,
+          "public": false,
+          "reason": "Site banner softened to \"New and growing\" for the film launch; a tone change, not visitor news."
+        },
+        {
+          "sha": "2bcd482",
+          "summary": "What's New: hide the Eternal Patrol table layout fix",
+          "date": "2026-12-01T16:39:10-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "0b119e6",
+          "summary": "Eternal Patrol: the boat table scrolls inside its own box on phones",
+          "date": "2026-12-01T16:39:07-08:00",
+          "area": "Pages and layout",
+          "files": 1,
+          "public": false,
+          "reason": "Eternal Patrol table scrolls inside its own box on phones; layout fix, not visitor news."
+        },
+        {
+          "sha": "14a45b2",
+          "summary": "What's New: wording for Ask the Docent in the menu",
+          "date": "2026-11-30T18:03:33-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "7b67f5b",
+          "summary": "Ask the Docent in the shared nav; the Ask page uses the shared header",
+          "date": "2026-11-30T18:03:33-08:00",
+          "area": "Ask the Docent",
+          "files": 7,
+          "public": true,
+          "reason": "",
+          "public_wording": [
+            "Ask the Docent is now in the menu at the top of every page."
+          ]
+        },
+        {
+          "sha": "3699eb1",
+          "summary": "What's New: hide the Get Involved link to Ask the Docent",
+          "date": "2026-11-30T17:49:21-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "1c64255",
+          "summary": "Get Involved: a link to Ask the Docent at the top of the page",
+          "date": "2026-11-30T17:48:50-08:00",
+          "area": "Pages and layout",
+          "files": 2,
+          "public": false,
+          "reason": "A link to Ask the Docent at the top of the Get Involved page; too small for visitor news."
+        },
+        {
+          "sha": "67bcd82",
+          "summary": "What's New: hide the spike protections, the live FAQ count and the favicons",
+          "date": "2026-11-27T16:47:18-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "93aa576",
+          "summary": "Favicon link on the 21 pages that had none",
+          "date": "2026-11-27T16:46:08-08:00",
+          "area": "Ask the Docent",
+          "files": 21,
+          "public": false,
+          "reason": "Favicon link on 21 pages; a tab icon, not visitor news."
+        },
+        {
+          "sha": "d4f6b46",
+          "summary": "Get Involved: FAQ count read from the live corpus, not written in",
+          "date": "2026-11-27T16:46:03-08:00",
+          "area": "Pages and layout",
+          "files": 2,
+          "public": false,
+          "reason": "Get Involved reads its FAQ count from the live corpus; the number shown is unchanged."
+        },
+        {
+          "sha": "b9e8bbd",
+          "summary": "Production battery: wait and retry on a 429",
+          "date": "2026-11-27T16:45:31-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "356d54f",
+          "summary": "Ask the Docent: visitor rate limits, signed spoken answers, size limits",
+          "date": "2026-11-27T16:45:31-08:00",
+          "area": "Ask the Docent",
+          "files": 6,
+          "public": false,
+          "reason": "Rate limits, signed spoken answers and size limits; an ordinary visitor sees no change."
+        },
+        {
+          "sha": "f12ec68",
+          "summary": "Ask: cache tokenize() by text, about 7x faster per question",
+          "date": "2026-11-27T16:31:15-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "c78c50a",
+          "summary": "What's New: hide the Get Involved wording fix",
+          "date": "2026-11-27T11:47:42-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "d843eec",
+          "summary": "Get Involved: 370 FAQs, Ask the Docent, no war patrol reports",
+          "date": "2026-11-27T11:47:42-08:00",
+          "area": "Pages and layout",
+          "files": 1,
+          "public": false,
+          "reason": "Wording fixes on the new Get Involved page before it shipped; covered by f329539's line."
+        },
+        {
+          "sha": "cd32c9f",
+          "summary": "What's New: wording for the Get Involved page",
+          "date": "2026-11-27T11:45:11-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "f329539",
+          "summary": "Get Involved page at /get-involved, linked from the nav and the welcome page",
+          "date": "2026-11-27T11:45:07-08:00",
+          "area": "Pages and layout",
+          "files": 6,
+          "public": true,
+          "reason": "",
+          "public_wording": [
+            "A new Get Involved page explains how you can help keep this project going, from code to research to museum work. It is linked from the menu at the top of every page and from the welcome page."
+          ]
+        },
+        {
+          "sha": "7c6a6fa",
+          "summary": "What's New: week ending 2026-11-27",
+          "date": "2026-11-27T18:40:29Z",
+          "area": "Pages and layout",
+          "files": 1,
+          "public": false,
+          "reason": "an editing screen, not a visitor page"
+        },
+        {
+          "sha": "6c7c847",
+          "summary": "What's New: hide the FAQs favicon fix",
+          "date": "2026-11-27T05:47:03-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "583178c",
+          "summary": "FAQs page: add the favicon link the welcome page already has",
+          "date": "2026-11-27T05:47:03-08:00",
+          "area": "Answers",
+          "files": 1,
+          "public": false,
+          "reason": "Favicon link on the FAQs page; a tab icon, not visitor news."
+        },
+        {
+          "sha": "ed7f0e3",
+          "summary": "What's New: wording for the welcome redesign",
+          "date": "2026-11-27T05:01:31-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "ffba834",
+          "summary": "About page: load recording mode, like every page with the banner",
+          "date": "2026-11-27T04:58:44-08:00",
+          "area": "Pages and layout",
+          "files": 1,
+          "public": false,
+          "reason": "Loads recording mode on the new About page; covered by 384ec90's line."
+        },
+        {
+          "sha": "384ec90",
+          "summary": "Welcome page: one-screen splash, move the rest to new About page",
+          "date": "2026-11-27T04:58:44-08:00",
+          "area": "Pages and layout",
+          "files": 4,
+          "public": true,
+          "reason": "",
+          "public_wording": [
+            "The welcome page is now a single screen that gets you to Ask the Docent, the FAQs or Eternal Patrol in one click. Everything that used to sit below it, from the spoken welcome to the acknowledgments, now has its own About page."
+          ]
+        }
+      ]
+    },
+    {
       "week_ending": "2026-11-27",
       "from": "2026-11-20",
       "to": "2026-11-27",
