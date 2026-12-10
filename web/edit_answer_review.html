@@ -312,6 +312,11 @@
         numbers(order, closed), ' closed. The reason is in ', tabLink('history', 'History'), '.');
     }
 
+    function resolvedLine(item, f, n, text) {
+      return el('div', { class: 'ar-done' }, 'Resolved option ', n, ' on "', short(item.question), '": the possible factual error in ',
+        faqLink(f.faq_id), ' (note: "', text, '"). The record of it is in ', tabLink('history', 'History'), '.');
+    }
+
     function undoneLine(h) {
       const restored = h.changes.filter(c => c.before).map(c => c.chunk_id);
       const removed = h.changes.filter(c => !c.before).map(c => c.chunk_id);
@@ -400,7 +405,13 @@
           const note = el('input', { style: 'width:100%', placeholder: 'What was found or done' });
           body.append(el('div', { class: 'ar-form' }, el('label', {}, 'Resolve with a note'), note,
             el('div', { class: 'ar-actions' },
-              el('button', { class: 'ar-btn', onclick: () => act(`/admin/answer-review/${item.id}/fixes/${f.id}/resolve`, { note: note.value }, errBox, () => forms.delete(key)) }, 'Resolve'),
+              el('button', {
+                class: 'ar-btn', onclick: () => {
+                  const where = tab, index = data[tab].findIndex(x => x.id === item.id), text = note.value.trim();
+                  act(`/admin/answer-review/${item.id}/fixes/${f.id}/resolve`, { note: note.value }, errBox, () => forms.delete(key),
+                    () => confirmLine(item.id, where, index, () => resolvedLine(item, f, n, text)));
+                }
+              }, 'Resolve'),
               el('button', { class: 'ar-btn', onclick: () => { forms.delete(key); render(); } }, 'Cancel'))));
         } else {
           body.append(el('div', { class: 'ar-actions' },
