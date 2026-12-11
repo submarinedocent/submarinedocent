@@ -1702,10 +1702,11 @@
     }
 
     // Compartment Tours first: the boat's walkthrough, in the order a visitor
-    // walks it.  Then any other video scoped to the museum, under its own
-    // category (11 Dec 2026: Cobia's tours and lecture are filed under
-    // Museums).  Only videos given the museum's id appear, never everything
-    // filed under a category.
+    // walks it.  Then every other video scoped to the museum, under one
+    // "Videos" heading (11 Dec 2026: Cobia's tours and lecture are filed under
+    // the library's "Museums" category, a heading that means nothing on a
+    // museum's own page).  Only videos given the museum's id appear, never
+    // everything filed under a category.
     const MUSEUM_VIDEO_CATEGORY = 'Compartment Tours';
     let museumPlayable = [];
     const byOrder = (a, b) => {
@@ -1728,10 +1729,13 @@
           ...groups.filter(g => g.category === MUSEUM_VIDEO_CATEGORY),
           ...groups.filter(g => g.category !== MUSEUM_VIDEO_CATEGORY),
         ];
-        return ordered.map(g => ({
-          category: g.category,
-          videos: (g.videos || []).filter(v => !seen.has(v.id) && seen.add(v.id)).slice().sort(byOrder),
-        })).filter(g => g.videos.length);
+        const pick = list => list.flatMap(g => g.videos || []).filter(v => !seen.has(v.id) && seen.add(v.id)).sort(byOrder);
+        const tours = pick(ordered.filter(g => g.category === MUSEUM_VIDEO_CATEGORY));
+        const others = pick(ordered.filter(g => g.category !== MUSEUM_VIDEO_CATEGORY));
+        return [
+          { category: MUSEUM_VIDEO_CATEGORY, videos: tours },
+          { category: 'Videos', videos: others },
+        ].filter(g => g.videos.length);
       } catch (err) {
         // A failed fetch costs this section, not the page.
         return [];
