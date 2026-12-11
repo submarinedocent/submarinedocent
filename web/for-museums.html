@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>For Museums - submarinedocent.org</title>
+  <script src="/web/recording-mode.js"></script>
+  <meta name="description"
+    content="A free home for your submarine's story: your name on it, visitors sent to your tickets and donations, and Ask the Docent trained on your boat. You keep everything.">
+  <link rel="stylesheet" href="/web/site-header.css">
+  <link rel="icon" type="image/svg+xml" href="/web/favicon.svg">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet"
+    integrity="sha384-1BmE4kWBq78iYhFldvKuhfTAU6auU8tT94WrHftjDbrCEXSU1oBoqyl2QvZ6jIW3" crossorigin="anonymous"
+    referrerpolicy="no-referrer">
+  <style>
+    /* The offer to museum submarines (Irving, 11 Dec 2026). The order is
+       deliberate: what a museum keeps comes first, because the first worry of
+       a museum handing its boat's story to two volunteers is what happens
+       when they stop. Plain CSS in the same palette as about.html. */
+    body {
+      background: #0a0f1a;
+      color: #e8e8e8;
+      margin: 0;
+    }
+
+    .offer {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 40px 20px 64px;
+      font-size: 1.05rem;
+      line-height: 1.65;
+    }
+
+    .offer h2 {
+      margin: 0 0 14px;
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .offer section + section { margin-top: 52px; }
+
+    .offer h3 {
+      margin: 0 0 6px;
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: #ffc107;
+    }
+
+    .offer p { margin: 0 0 1em; }
+    .offer a { color: #ffd65a; text-underline-offset: 3px; }
+    .offer a:hover { color: #ffe48f; }
+
+    .lead {
+      font-size: 1.2rem;
+      color: #fff;
+    }
+
+    .muted { color: #9aa6bb; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 640px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card-panel {
+      background: #0d1525;
+      border: 1px solid #1e2d4a;
+      border-radius: 14px;
+      padding: 20px 22px;
+    }
+
+    .card-panel p:last-child { margin-bottom: 0; }
+
+    .keep {
+      border-color: #ffc107;
+    }
+
+    .keep ul {
+      margin: 0;
+      padding-left: 1.2rem;
+    }
+
+    .keep li { margin-bottom: 8px; }
+    .keep li:last-child { margin-bottom: 0; }
+
+    .steps {
+      counter-reset: step;
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .steps li {
+      counter-increment: step;
+      position: relative;
+      padding-left: 46px;
+      margin-bottom: 18px;
+    }
+
+    .steps li::before {
+      content: counter(step);
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #ffc107;
+      color: #0a0f1a;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .btn-primary-sd,
+    .btn-secondary-sd {
+      display: inline-block;
+      padding: 12px 22px;
+      border-radius: 10px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .offer a.btn-primary-sd {
+      background: #ffc107;
+      color: #0a0f1a;
+    }
+
+    .offer a.btn-primary-sd:hover { background: #ffd65a; color: #0a0f1a; }
+
+    .offer a.btn-secondary-sd {
+      border: 1px solid #ffc107;
+      color: #ffc107;
+    }
+
+    .offer a.btn-secondary-sd:hover { background: #1a2333; color: #ffd65a; }
+  </style>
+</head>
+
+<body>
+  <main class="offer">
+
+    <section>
+      <p class="lead">
+        Your boat's story, told well, kept current, and never stuck with whoever built the website.
+      </p>
+      <p>
+        submarinedocent.org gives museum submarines a page of their own: the boat's history, her patrols, and an
+        Ask the Docent that answers visitors' questions about her, all under your museum's name, and all sending
+        visitors to your tickets and your donations. It costs you nothing.
+      </p>
+      <div class="actions">
+        <a class="btn-primary-sd" href="/cobia">See an example: USS Cobia</a>
+        <a class="btn-secondary-sd" href="mailto:irving@submarinedocent.org?subject=Our%20submarine%20on%20submarinedocent.org">Talk to us</a>
+      </div>
+    </section>
+
+    <section>
+      <h2>What you keep</h2>
+      <div class="card-panel keep">
+        <ul>
+          <li><strong>Your content.</strong> Everything about your boat can be exported whenever you ask, as files
+            you can read and reuse. Leaving takes one email.</li>
+          <li><strong>The final word.</strong> Nothing about your boat answers visitors until your people have
+            approved it, and you can change or withdraw anything.</li>
+          <li><strong>A future that doesn't depend on us.</strong> The code is open source and the text is under a
+            Creative Commons license, so the site can be picked up and run by someone else, including you.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>What you get</h2>
+      <div class="grid">
+        <div class="card-panel">
+          <h3>Your name on it</h3>
+          <p>Your museum's name and logo on the page, at an address of your own, such as
+            yourboat.submarinedocent.org, or one on your own domain.</p>
+        </div>
+        <div class="card-panel">
+          <h3>Visitors sent your way</h3>
+          <p>Buy tickets, hours, and donate on every page about your boat, going straight to your own site. We
+            count those clicks and tell you how many.</p>
+        </div>
+        <div class="card-panel">
+          <h3>A docent that knows your boat</h3>
+          <p>Ask the Docent answers questions about your submarine from answers your people have checked, at any
+            hour, by voice or keyboard.</p>
+        </div>
+        <div class="card-panel">
+          <h3>What visitors want to know</h3>
+          <p>A monthly report of the questions visitors asked about your boat, including the ones we couldn't
+            answer yet. Useful for tours, signs and grant applications.</p>
+        </div>
+      </div>
+      <p class="muted" style="margin-top: 16px;">
+        No ads, ever. We keep the questions visitors ask, never who asked them.
+      </p>
+    </section>
+
+    <section>
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><strong>We draft.</strong> We build your boat's page and a first set of answers from public sources:
+          the Navy's own histories, patrol reports, and your museum's published material.</li>
+        <li><strong>You review.</strong> Your staff or docents read every answer before it goes live, and send
+          corrections, stories, photos and video you'd like included.</li>
+        <li><strong>It goes live.</strong> Your page opens at its own address, with your name and your links on
+          it.</li>
+        <li><strong>We keep it current.</strong> Each month you get the report. When visitors ask something we
+          can't answer, we draft the answer and you approve it.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>Who we are</h2>
+      <p>
+        Irving Greisman and Dwight Naset are volunteer docents aboard a World War II fleet submarine in San
+        Francisco. Irving qualified in submarines aboard USS Tusk (SS-426) in 1969. We built this site to pass
+        along what submariners know to people who have never been aboard one.
+        <a href="/web/about.html">More about us</a>.
+      </p>
+    </section>
+
+    <section>
+      <h2>Get in touch</h2>
+      <p>
+        Email <a href="mailto:irving@submarinedocent.org?subject=Our%20submarine%20on%20submarinedocent.org">irving@submarinedocent.org</a>
+        with your boat's name and who we should talk to. We'll send you a draft of your page to look at before
+        you commit to anything.
+      </p>
+    </section>
+
+  </main>
+
+  <script src="/web/site-footer.js"></script>
+  <script src="/web/site-header.js"></script>
+  <script>
+    SiteFooter.render();
+    SiteHeader.render({
+      title: 'For Museums',
+      subtitle: 'A free home for your submarine\'s story, with your name on it.',
+      feedback: 'Questions about putting your boat here?',
+    });
+  </script>
+</body>
+
+</html>
