@@ -2042,11 +2042,11 @@
             <span class="sep">/</span>
             <span class="current">${esc(m.name)}</span>
           </div>
-          ${museumProfileHtml(m, { questions: faqs.length > 0, tours: Boolean(videosHtml),
+          ${museumProfileHtml(m, { questions: true, tours: Boolean(videosHtml),
                                    toursLabel: videos.length === 1 ? videos[0].category : 'Videos' })}
           <div class="museum-card mp-below">
             <div class="museum-body">
-              <div id="questions">${faqs.length ? museumAskHtml(m.id, faqs) : ''}</div>
+              <div id="questions">${museumAskHtml(m.id, faqs)}</div>
               ${renderMuseumArticles(m.id)}
               ${pages.length ? renderTopPages(pages, m.id) : ''}
               ${museumFaqListHtml(faqs)}
