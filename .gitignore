@@ -78,6 +78,7 @@ web/videos/
 # unaffected.
 /dieselsubs_faq_corpus.jsonl
 /ask_log.jsonl
+/visit_clicks.jsonl
 /feedback.jsonl
 /contact_messages.jsonl
 /contact_messages_audio/

@@ -522,6 +522,10 @@ async def limit_visitor_body_size(request: Request, call_next):
 async def protect_sensitive_routes(request: Request, call_next):
     path = request.url.path
     needs_auth = _is_museum_admin_path(path) or _is_admin_path(path)
+    # Admin stays on the main site.  On a museum's own hostname the admin pages
+    # and API do not exist, so they answer 404 rather than ask for a password.
+    if needs_auth and _museum_by_host(_request_host(request)) is not None:
+        return JSONResponse({"detail": "Not found"}, status_code=404)
     ip = _client_ip(request) if needs_auth else ""
     if needs_auth:
         retry_after = _auth_retry_after(ip)
@@ -566,6 +570,11 @@ async def protect_sensitive_routes(request: Request, call_next):
 
 @app.get("/", include_in_schema=False)
 def root_redirect(request: Request):
+    # A museum's own hostname serves its page at /, not a redirect, so the
+    # address bar keeps the museum's address (Cobia showcase, part 3).
+    museum = _museum_by_host(_request_host(request))
+    if museum is not None:
+        return _museum_host_page(museum)
     if request.cookies.get("visited") == "1":
         return RedirectResponse(url=RETURNING_VISITOR_REDIRECT)
     return RedirectResponse(url=DEFAULT_ROOT_REDIRECT)
@@ -4417,6 +4426,7 @@ def get_all_faqs():
             "video_credit_url": e.get("video_credit_url", ""),
             "related_links": e.get("related_links") or [],
             "phrasings": e.get("phrasings") or [],
+            "credit": e.get("credit", ""),
         }
         for e in FAQ_ALL
     ]
@@ -5110,6 +5120,7 @@ def public_faqs(museum_id: str = "", boat: str = ""):
                 "museum_id": str(e.get("museum_id") or "").strip(),
                 "boat": str(e.get("boat") or "").strip(),
                 "boat_name": _boat_display_name(e.get("boat")),
+                "credit": str(e.get("credit") or ""),
             }
         )
     for cat, faqs in groups.items():
@@ -5843,6 +5854,23 @@ def public_videos(museum_id: str = ""):
     return [{"category": name, "videos": groups[name]} for name in ordered_names]
 
 
+_FAQ_CREDIT_MAX = 200
+
+
+def _faq_credit_for_storage(raw: Any) -> str:
+    """A credit line is plain text, one line, shown as written."""
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise HTTPException(status_code=400, detail="credit must be a string")
+    value = " ".join(raw.split())
+    if len(value) > _FAQ_CREDIT_MAX:
+        raise HTTPException(status_code=400, detail=f"credit is longer than {_FAQ_CREDIT_MAX} characters")
+    if "<" in value or ">" in value:
+        raise HTTPException(status_code=400, detail="credit is plain text: no < or >")
+    return value
+
+
 @app.post("/admin/faq")
 async def create_faq(request: Request):
     """Create a new faq_NNN entry from a simple title + text payload."""
@@ -5906,6 +5934,9 @@ def _create_faq_entry(body: Dict[str, Any]) -> Dict[str, Any]:
             value = str(body.get(field) or "").strip()
             if value:
                 new_entry[field] = value
+        credit = _faq_credit_for_storage(body.get("credit"))
+        if credit:
+            new_entry["credit"] = credit
         phrasings = _phrasings_for_storage(body.get("phrasings"))
         if phrasings:
             new_entry["phrasings"] = phrasings
@@ -5932,6 +5963,7 @@ def _update_faq_entry(chunk_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
         # Checked before anything is written, so a rejected phrasing leaves the
         # record exactly as it was.
         phrasings = _phrasings_for_storage(body.get("phrasings")) if "phrasings" in body else None
+        credit = _faq_credit_for_storage(body.get("credit")) if "credit" in body else ""
         if "video_id" in body:
             video_id = str(body.get("video_id") or "").strip()
             video_start = _video_start_for_storage(body.get("video_start"))
@@ -5950,6 +5982,15 @@ def _update_faq_entry(chunk_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
             entry["display_citation"] = _faq_display_citation(entry.get("title", ""))
         if "category" in body:
             entry["category"] = (body.get("category") or "").strip()
+        # Who reviewed the entry, shown under the answer ("Reviewed by the
+        # Wisconsin Maritime Museum.").  A field of its own, never in the
+        # answer text, which retrieval scores (decision 7).  Only touched when
+        # sent; empty removes it.
+        if "credit" in body:
+            if credit:
+                entry["credit"] = credit
+            else:
+                entry.pop("credit", None)
         if "era" in body:
             entry["era"] = str(body.get("era") or "").strip() or "ww2"
         # Only touched when sent, like category, so an editor that does not know
@@ -6443,7 +6484,198 @@ def _clean_museum_profile(body: Dict[str, Any]) -> Dict[str, Any]:
                 bad(f"highlight {i} needs a title of at most 200 characters and text of at most 1200")
             cleaned.append({"kind": kind, "title": title, "text": text})
         out["highlights"] = cleaned
+    if "museum_name" in body:
+        # The museum's own name ("Wisconsin Maritime Museum"), for the partner
+        # line and the visit block.  location mixes it with the town.
+        value = body["museum_name"]
+        if value is not None and not isinstance(value, str):
+            bad("museum_name must be a string")
+        value = (value or "").strip()
+        if len(value) > 120:
+            bad("museum_name is longer than 120 characters")
+        out["museum_name"] = value
+    if "partner_status" in body:
+        value = str(body["partner_status"] or "independent").strip()
+        if value not in _MUSEUM_PARTNER_STATUSES:
+            bad(f"partner_status must be one of: {', '.join(_MUSEUM_PARTNER_STATUSES)}")
+        out["partner_status"] = value
+    if "partner_since" in body:
+        value = str(body["partner_since"] or "").strip()
+        if value:
+            try:
+                import datetime
+                datetime.date.fromisoformat(value)
+            except ValueError:
+                bad("partner_since must be a date, YYYY-MM-DD")
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+                bad("partner_since must be a date, YYYY-MM-DD")
+        out["partner_since"] = value
+    if "brand" in body:
+        out["brand"] = _clean_museum_brand(body["brand"], bad)
+    if "visit" in body:
+        out["visit"] = _clean_museum_visit(body["visit"], bad)
     return out
+
+
+# Partner status decides what the page says about the museum (Cobia showcase,
+# decision 1, 11 December 2026): a partner page says the museum stands behind
+# it; an independent page says plainly that it does not.
+_MUSEUM_PARTNER_STATUSES = ("independent", "partner")
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+# The museum page's background.  An accent colour must stay readable on it.
+_MUSEUM_PAGE_BACKGROUND = "#0a0f1a"
+_MIN_ACCENT_CONTRAST = 4.5
+# Every visit link the bar and the foot block can show, in the order the
+# report lists them.  /go/{museum_id}/{key} resolves exactly these keys.
+_VISIT_URL_KEYS = ("tickets_url", "hours_url", "plan_url", "donate_url", "membership_url")
+_VISIT_MAX_LINKS = 4
+
+
+def _contrast_ratio(a: str, b: str) -> float:
+    """WCAG contrast ratio between two #rrggbb colours."""
+    def luminance(hex_color: str) -> float:
+        channels = []
+        for i in (1, 3, 5):
+            c = int(hex_color[i:i + 2], 16) / 255
+            channels.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
+        r, g, bl = channels
+        return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+    la, lb = luminance(a), luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _https_only(value: Any, label: str, bad) -> str:
+    url = str(value or "").strip()
+    if url and not url.lower().startswith("https://"):
+        bad(f"{label} must start with https://")
+    if len(url) > 500:
+        bad(f"{label} is longer than 500 characters")
+    return url
+
+
+def _clean_museum_brand(raw: Any, bad) -> Dict[str, str]:
+    """The museum's own logo and colour.  Empty until the museum sends them;
+    a logo is never taken from a museum's website (decision 2)."""
+    if raw in (None, ""):
+        return {}
+    if not isinstance(raw, dict):
+        bad("brand must be an object")
+    logo_url = str(raw.get("logo_url") or "").strip()
+    if logo_url and not (logo_url.lower().startswith("https://") or logo_url.startswith("/museum_uploads/")):
+        bad("brand.logo_url must start with https:// or /museum_uploads/")
+    logo_alt = str(raw.get("logo_alt") or "").strip()
+    if logo_url and not logo_alt:
+        bad("brand.logo_alt is required with a logo: say whose logo it is")
+    if len(logo_alt) > 200:
+        bad("brand.logo_alt is longer than 200 characters")
+    accent = str(raw.get("accent_color") or "").strip()
+    if accent:
+        if not _HEX_COLOR_RE.match(accent):
+            bad("brand.accent_color must be #rrggbb")
+        ratio = _contrast_ratio(accent, _MUSEUM_PAGE_BACKGROUND)
+        if ratio < _MIN_ACCENT_CONTRAST:
+            bad(f"brand.accent_color {accent} has {ratio:.2f}:1 contrast with the page background "
+                f"{_MUSEUM_PAGE_BACKGROUND}; at least {_MIN_ACCENT_CONTRAST}:1 is needed")
+        accent = accent.lower()
+    brand = {"logo_url": logo_url, "logo_alt": logo_alt, "accent_color": accent}
+    return brand if any(brand.values()) else {}
+
+
+def _clean_museum_visit(raw: Any, bad) -> Dict[str, Any]:
+    """Where to send a visitor: the museum's own pages, never copies of them.
+    Hours are a link, not text (decision 4); address and phone are stored."""
+    if raw in (None, ""):
+        return {}
+    if not isinstance(raw, dict):
+        bad("visit must be an object")
+    visit: Dict[str, Any] = {}
+    for key in _VISIT_URL_KEYS:
+        visit[key] = _https_only(raw.get(key), f"visit.{key}", bad)
+    for key, limit in (("address", 200), ("phone", 40)):
+        value = str(raw.get(key) or "").strip()
+        if len(value) > limit:
+            bad(f"visit.{key} is longer than {limit} characters")
+        visit[key] = value
+    links = raw.get("links") or []
+    if not isinstance(links, list) or len(links) > _VISIT_MAX_LINKS:
+        bad(f"visit.links must be a list of at most {_VISIT_MAX_LINKS} entries")
+    cleaned = []
+    for i, link in enumerate(links, 1):
+        if not isinstance(link, dict):
+            bad(f"visit link {i} must be an object")
+        label = str(link.get("label") or "").strip()
+        url = _https_only(link.get("url"), f"visit link {i}", bad)
+        if not label or len(label) > 80 or not url:
+            bad(f"visit link {i} needs a label of at most 80 characters and an https:// url")
+        cleaned.append({"label": label, "url": url})
+    visit["links"] = cleaned
+    has_any = any(visit[k] for k in _VISIT_URL_KEYS) or visit["address"] or visit["phone"] or cleaned
+    return visit if has_any else {}
+
+
+# A museum may answer at its own hostname (decision 3).  Never one of the
+# main site's own names: one bad entry would hand the site's home page to one
+# boat and make every admin page 404.
+_HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+MAIN_SITE_HOSTS = set(_csv_env("MAIN_SITE_HOSTS", "submarinedocent.org,www.submarinedocent.org"))
+_MUSEUM_MAX_HOSTS = 3
+
+
+def _clean_museum_hosts(raw: Any, museums: list, self_id: int) -> List[str]:
+    if raw in (None, ""):
+        return []
+    if not isinstance(raw, list) or len(raw) > _MUSEUM_MAX_HOSTS:
+        raise HTTPException(status_code=400, detail=f"hosts must be a list of at most {_MUSEUM_MAX_HOSTS} hostnames")
+    hosts: List[str] = []
+    for value in raw:
+        host = str(value or "").strip().lower()
+        if not _HOSTNAME_RE.match(host):
+            raise HTTPException(status_code=400, detail=f"{host!r} is not a hostname (lowercase, no scheme, no path)")
+        if host in MAIN_SITE_HOSTS or host in LEGACY_DOMAIN_HOSTS:
+            raise HTTPException(status_code=400, detail=f"{host} is one of the main site's own names")
+        if host not in hosts:
+            hosts.append(host)
+    for m in museums:
+        if int(m.get("id") or 0) == self_id:
+            continue
+        taken = set(m.get("hosts") or [])
+        for host in hosts:
+            if host in taken:
+                raise HTTPException(status_code=409, detail=f"host {host} is already used by museum {m.get('id')}")
+    return hosts
+
+
+def _museum_canonical_url(museum: Dict[str, Any]) -> str:
+    """The one address search engines should list for a museum's page: its
+    own hostname when it has one, so both addresses count as one page."""
+    hosts = museum.get("hosts") or []
+    return f"https://{hosts[0]}/" if hosts else ""
+
+
+def _museum_host_page(museum: Dict[str, Any]) -> Response:
+    """museums.html, served at / on a museum host, with its canonical link in
+    the HTML itself so a crawler that runs no script still reads it."""
+    with open(os.path.join(WEB_DIR, "museums.html"), encoding="utf-8") as fh:
+        page = fh.read()
+    canonical = _museum_canonical_url(museum)
+    if canonical:
+        page = page.replace("</head>", f'  <link rel="canonical" href="{html.escape(canonical)}">\n</head>', 1)
+    return Response(page, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
+
+
+def _museum_by_host(host: str) -> Optional[Dict[str, Any]]:
+    host = (host or "").strip().lower()
+    if not host or host in MAIN_SITE_HOSTS:
+        return None
+    try:
+        museums = _load_museums()
+    except Exception:
+        return None
+    for m in museums:
+        if host in (m.get("hosts") or []):
+            return m
+    return None
 
 
 def _next_museum_id(museums: list) -> int:
@@ -6454,6 +6686,272 @@ def _next_museum_id(museums: list) -> int:
 @app.get("/api/museums")
 def get_museums():
     return _load_museums()
+
+
+@app.get("/api/museums/by-host")
+def museum_by_host(request: Request):
+    """Which museum this hostname belongs to, so museums.html can show it at
+    / on the museum's own address, where there is no ?museum= parameter.
+
+    On any other host the answer is museum_id null with a 200, not a 404: the
+    shared header asks once per visit on every page, and a 404 would put a
+    console error on the main site's pages (11 December 2026)."""
+    museum = _museum_by_host(_request_host(request))
+    if museum is None:
+        return {"museum_id": None}
+    return {"museum_id": museum.get("id"), "name": museum.get("name"),
+            "canonical": _museum_canonical_url(museum)}
+
+
+# ── Visit clicks ─────────────────────────────────────────────────────────────
+# Each visit button goes through /go/{museum_id}/{key}: the URL comes from the
+# museum's record, never from the request, so this cannot become an open
+# redirect (decision 5).  One line per click: the museum, the button and the
+# day.  No address, browser, referrer or time of day, the same rule as the
+# question log.
+VISIT_CLICKS_PATH = (
+    os.path.join(_RENDER_DATA_DIR, "visit_clicks.jsonl")
+    if _persistent_disk_available
+    else os.path.join(BASE_DIR, "visit_clicks.jsonl")
+)
+_visit_clicks_lock = threading.Lock()
+_visit_clicks_last_compact: float = 0.0
+_VISIT_KEY_FIELDS = {"tickets": "tickets_url", "hours": "hours_url", "plan": "plan_url",
+                     "donate": "donate_url", "membership": "membership_url"}
+# The words on the buttons, which the monthly report uses instead of the keys.
+VISIT_KEY_LABELS = {"tickets": "Buy tickets", "hours": "Hours and directions", "plan": "Plan your visit",
+                    "donate": "Donate", "membership": "Become a member"}
+
+
+def _visit_url(museum: Dict[str, Any], key: str) -> str:
+    visit = museum.get("visit") or {}
+    if key in _VISIT_KEY_FIELDS:
+        return str(visit.get(_VISIT_KEY_FIELDS[key]) or "").strip()
+    match = re.fullmatch(r"link([1-9])", key)
+    if match:
+        links = visit.get("links") or []
+        n = int(match.group(1))
+        if n <= len(links):
+            return str(links[n - 1].get("url") or "").strip()
+    return ""
+
+
+def _compact_visit_clicks() -> None:
+    """Drop clicks older than 12 months, as the question log does."""
+    import datetime
+    cutoff = (datetime.date.today() - datetime.timedelta(days=365)).isoformat()
+    if not os.path.exists(VISIT_CLICKS_PATH):
+        return
+    kept = []
+    with open(VISIT_CLICKS_PATH, "r", encoding="utf-8") as fh:
+        for raw in fh:
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                if json.loads(raw).get("date", "") >= cutoff:
+                    kept.append(raw)
+            except Exception:
+                kept.append(raw)
+    tmp = VISIT_CLICKS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(kept) + ("\n" if kept else ""))
+    os.replace(tmp, VISIT_CLICKS_PATH)
+
+
+def _append_visit_click(museum_id: int, key: str) -> None:
+    import datetime
+    global _visit_clicks_last_compact
+    line = json.dumps({"museum_id": museum_id, "key": key, "date": datetime.date.today().isoformat()})
+    try:
+        with _visit_clicks_lock:
+            now = time.time()
+            if now - _visit_clicks_last_compact > 86400:
+                _compact_visit_clicks()
+                _visit_clicks_last_compact = now
+            with open(VISIT_CLICKS_PATH, "a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+    except Exception as exc:
+        # A click that cannot be counted still reaches the museum.
+        print(f"[VISIT_CLICKS] write failed: {exc}")
+
+
+def _read_jsonl(path: str) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    if not os.path.exists(path):
+        return rows
+    with open(path, "r", encoding="utf-8") as fh:
+        for raw in fh:
+            raw = raw.strip()
+            if raw:
+                try:
+                    rows.append(json.loads(raw))
+                except Exception:
+                    pass
+    return rows
+
+
+def _museum_report(museum: Dict[str, Any], month: str) -> Dict[str, Any]:
+    """One month of what visitors asked about a boat and where they went.
+
+    Built from the question log and the click log, which never record test
+    traffic or who anyone is.  Terms (museum-pages plan, 11 December 2026):
+    answered from a verified FAQ is a faq_ or fix_ record; from the fallback
+    source is a quoted answer with no record (the 1946 manual); not answered is
+    a refusal or the floor's fallback; a one- or two-word question offered
+    suggestions is counted on its own.
+    """
+    mid = str(museum.get("id"))
+    with _ask_log_lock:
+        asks = [r for r in _read_jsonl(ASK_LOG_PATH) if str(r.get("date", "")).startswith(month)]
+    with _visit_clicks_lock:
+        clicks = [r for r in _read_jsonl(VISIT_CLICKS_PATH)
+                  if str(r.get("date", "")).startswith(month) and str(r.get("museum_id")) == mid]
+    records = {str(e.get("chunk_id")): e for e in FAQ_ALL}
+    on_page = [r for r in asks if str(r.get("museum_id") or "") == mid]
+
+    def outcome(r: Dict[str, Any]) -> str:
+        fid = r.get("faq_id")
+        if fid in ("refusal", "fallback"):
+            return "not_answered"
+        if fid == "short_query":
+            return "short"
+        if fid and str(fid).startswith(("faq_", "fix_")):
+            return "faq"
+        return "fallback_source"
+
+    counts = collections.Counter(outcome(r) for r in on_page)
+    elsewhere = [r for r in asks if str(r.get("museum_id") or "") != mid
+                 and str((records.get(str(r.get("faq_id"))) or {}).get("museum_id") or "") == mid]
+    top = collections.Counter(str(r["faq_id"]) for r in on_page if outcome(r) == "faq")
+    gaps: Dict[str, Dict[str, Any]] = {}
+    for r in on_page:
+        if outcome(r) != "not_answered":
+            continue
+        text = " ".join(str(r.get("q") or "").split())
+        if not text:
+            continue
+        slot = gaps.setdefault(text.casefold(), {"question": text, "count": 0})
+        slot["count"] += 1
+    links = (museum.get("visit") or {}).get("links") or []
+    labels = dict(VISIT_KEY_LABELS)
+    for i, link in enumerate(links, 1):
+        labels[f"link{i}"] = link.get("label") or f"Link {i}"
+    by_key = collections.Counter(str(r.get("key")) for r in clicks)
+    order = list(VISIT_KEY_LABELS) + [f"link{i}" for i in range(1, _VISIT_MAX_LINKS + 1)]
+    return {
+        "month": month,
+        "on_page": {"total": len(on_page), "faq": counts["faq"], "fallback_source": counts["fallback_source"],
+                    "not_answered": counts["not_answered"], "short": counts["short"]},
+        "elsewhere": len(elsewhere),
+        "top": [{"faq_id": fid, "title": (records.get(fid) or {}).get("title") or fid, "count": n}
+                for fid, n in top.most_common(20)],
+        "gaps": sorted(gaps.values(), key=lambda g: (-g["count"], g["question"].casefold())),
+        "clicks": [{"key": k, "label": labels.get(k, k), "count": by_key[k]}
+                   for k in sorted(by_key, key=lambda k: order.index(k) if k in order else len(order))],
+        "clicks_total": len(clicks),
+    }
+
+
+@app.get("/admin/museums/{museum_id}/report")
+def museum_report(museum_id: int, month: str = "", format: str = "html"):
+    """The monthly report for one museum: a printable page, or CSV."""
+    import datetime
+    museum = next((m for m in _load_museums() if int(m.get("id") or 0) == museum_id), None)
+    if museum is None:
+        raise HTTPException(status_code=404, detail="Museum not found")
+    month = (month or datetime.date.today().strftime("%Y-%m")).strip()
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+        raise HTTPException(status_code=400, detail="month must be YYYY-MM")
+    rep = _museum_report(museum, month)
+    name = museum.get("name") or f"Museum {museum_id}"
+    generated = datetime.date.today().isoformat()
+    if format == "csv":
+        out = io.StringIO()
+        import csv
+        w = csv.writer(out)
+        w.writerow(["section", "item", "count"])
+        p = rep["on_page"]
+        for item, key in (("Questions asked on the boat's page", "total"),
+                          ("Answered from a verified FAQ", "faq"),
+                          ("Answered from the fallback source", "fallback_source"),
+                          ("Not answered", "not_answered"),
+                          ("Too short to answer (suggestions offered)", "short")):
+            w.writerow(["asked on the boat's page", item, p[key]])
+        w.writerow(["asked elsewhere about the boat", "Questions", rep["elsewhere"]])
+        for t in rep["top"]:
+            w.writerow(["asked most", t["title"], t["count"]])
+        for g in rep["gaps"]:
+            w.writerow(["not answered", g["question"], g["count"]])
+        for c in rep["clicks"]:
+            w.writerow(["sent to the museum's website", c["label"], c["count"]])
+        slug = (museum.get("slug") or str(museum_id))
+        return Response(out.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{slug}-report-{month}.csv"',
+                                 "Cache-Control": "no-store"})
+    e = html.escape
+    p = rep["on_page"]
+    empty = not (p["total"] or rep["elsewhere"] or rep["clicks_total"])
+    month_label = datetime.date.fromisoformat(month + "-01").strftime("%B %Y")
+    parts = [f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(name)}: visitor report, {e(month_label)}</title>
+<style>
+body {{ font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #111; background: #fff;
+       max-width: 760px; margin: 32px auto; padding: 0 16px; }}
+h1 {{ font-size: 24px; margin: 0 0 4px; }} h2 {{ font-size: 17px; margin: 28px 0 8px; border-bottom: 1px solid #ccc; padding-bottom: 4px; }}
+.note {{ color: #555; font-size: 13px; }} table {{ border-collapse: collapse; width: 100%; }}
+td, th {{ text-align: left; padding: 5px 8px; border-bottom: 1px solid #e3e3e3; vertical-align: top; }}
+td.n, th.n {{ text-align: right; white-space: nowrap; }} .nav a {{ margin-right: 12px; }}
+@media print {{ .nav {{ display: none; }} body {{ margin: 0; }} }}
+</style></head><body>
+<p class="nav"><a href="?month={e(month)}&amp;format=csv">Download CSV</a></p>
+<h1>{e(name)}</h1>
+<p><strong>Visitor report, {e(month_label)}</strong>. Generated {e(generated)}.</p>
+<p class="note">These counts exclude the site's own test traffic. No visitor identities are recorded: the site keeps
+the questions people ask and the buttons they press, never who they are.</p>"""]
+    if empty:
+        parts.append(f"<p><strong>Nothing was recorded for {e(month_label)}.</strong> No questions were asked about "
+                     f"this boat and no one used the visit buttons this month.</p>")
+    else:
+        def table(rows, head):
+            return ("<table><tr>" + "".join(f'<th{" class=n" if i else ""}>{e(h)}</th>' for i, h in enumerate(head))
+                    + "</tr>" + "".join("<tr>" + "".join(f'<td{" class=n" if i else ""}>{e(str(c))}</td>'
+                                                          for i, c in enumerate(r)) + "</tr>" for r in rows)
+                    + "</table>")
+        parts.append("<h2>Questions asked on your boat's page</h2>")
+        parts.append(table([("Total", p["total"]), ("Answered from a verified FAQ", p["faq"]),
+                            ("Answered from the fallback source (the 1946 Fleet Type Submarine manual)", p["fallback_source"]),
+                            ("Not answered", p["not_answered"]),
+                            ("Too short to answer (the visitor was offered suggestions)", p["short"])],
+                           ("", "Questions")))
+        parts.append("<h2>Questions about your boat asked elsewhere on the site</h2>")
+        parts.append(f"<p>{rep['elsewhere']} question{'s' if rep['elsewhere'] != 1 else ''} asked away from this page "
+                     f"were answered by one of your boat's entries.</p>")
+        parts.append("<h2>What visitors asked most</h2>")
+        parts.append(table([(t["title"], t["count"]) for t in rep["top"]], ("Entry", "Times asked"))
+                     if rep["top"] else "<p>No question on this page was answered from one of the site's entries.</p>")
+        parts.append("<h2>What we couldn't answer</h2>")
+        parts.append("<p class=note>The list of gaps to fill: questions asked on this page with no answer, as the "
+                     "visitor typed them (contact details already removed), counted once per wording.</p>")
+        parts.append(table([(g["question"], g["count"]) for g in rep["gaps"]], ("Question", "Times asked"))
+                     if rep["gaps"] else "<p>Every question asked on this page this month got an answer.</p>")
+        parts.append("<h2>Visitors sent to your website</h2>")
+        parts.append(table([(c["label"], c["count"]) for c in rep["clicks"]], ("Button", "Clicks"))
+                     if rep["clicks"] else "<p>No one used the visit buttons this month.</p>")
+    parts.append("</body></html>")
+    return Response("".join(parts), media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/go/{museum_id}/{key}", include_in_schema=False)
+def visit_redirect(museum_id: int, key: str, request: Request):
+    museum = next((m for m in _load_museums() if int(m.get("id") or 0) == museum_id), None)
+    url = _visit_url(museum, key) if museum else ""
+    if not url:
+        raise HTTPException(status_code=404, detail="Not found")
+    if request.headers.get("x-subdocent-test") != "1":
+        _append_visit_click(museum_id, key)
+    return RedirectResponse(url=url, status_code=302, headers={"Cache-Control": "no-store"})
 
 
 @app.post("/admin/museums")
@@ -6495,6 +6993,8 @@ async def update_museum(museum_id: int, request: Request):
             detail="header_image_url requires header_image_credit; a photograph ships with its credit or not at all",
         )
     profile = _clean_museum_profile(body)
+    if "hosts" in body:
+        profile["hosts"] = _clean_museum_hosts(body.get("hosts"), museums, museum_id)
     with _museums_write_lock:
         target.update(profile)
         # "website" is what the records actually carry; "url" was in this list
@@ -7115,6 +7615,12 @@ def ask(request: Request, payload: dict):
             cite = (result.get("citations") or [{}])[0]
             _append_ask_log(question, None, museum_id, {"source_id": cite.get("chunk_id"), "via": via,
                                                         "answer": result.get("answer_short") or ""})
+    # A museum-reviewed entry says so under its answer (decision 7).
+    answered = result.get("faq_id")
+    if answered:
+        record = next((c for c in FAQ if c.get("chunk_id") == answered), None)
+        if record and record.get("credit"):
+            result["credit"] = record["credit"]
     speech = _speech_for(result)
     if speech:
         result["speech"] = speech
