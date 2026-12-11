@@ -8561,6 +8561,176 @@ def download_ask_log():
                  "Cache-Control": "no-store"},
     )
 
+# ── Museum export ────────────────────────────────────────────────────────────
+# Everything about one museum's boat, as files the museum can read and reuse:
+# the For Museums page promises "Everything about your boat can be exported
+# whenever you ask" (Irving, 11 December 2026).  Admin only until a museum's
+# own login exists (Part 6).  Not a filtered /admin/backup: that is the whole
+# disk, visitor questions and every other museum included.
+#
+# Left out on purpose: who accepted an entry and the answer review's notes
+# (internal working fields), and a video's rights_note and curator_note,
+# which can name people and are never shown to visitors.
+_EXPORT_FAQ_FIELDS = ("chunk_id", "title", "text", "category", "phrasings", "boat", "museum_id", "credit",
+                      "original_source", "source", "era", "display_order", "related_links",
+                      "video_id", "video_start", "video_caption")
+_EXPORT_VIDEO_DROP = ("rights_note", "curator_note")
+_UPLOAD_REF_RE = re.compile(r"/(museum_uploads|faq_uploads)/([0-9A-Za-z_.%-]+(?:/[0-9A-Za-z_.%-]+)?)")
+
+
+def _export_upload_path(kind: str, rel: str) -> Optional[str]:
+    """The file on disk for an upload URL, or None.  Never outside its folder."""
+    from urllib.parse import unquote
+    base = _MUSEUM_UPLOADS_DIR if kind == "museum_uploads" else _FAQ_UPLOADS_DIR
+    full = os.path.realpath(os.path.join(base, unquote(rel)))
+    if not full.startswith(os.path.realpath(base) + os.sep) or not os.path.isfile(full):
+        return None
+    return full
+
+
+def _museum_export_html(museum: Dict[str, Any], pages: list, faqs: list, videos: list) -> str:
+    """One readable page: the profile, the pages, the entries and the videos.
+    Links to uploads point into the zip's uploads/ folder."""
+    e = html.escape
+
+    def local(text: str) -> str:
+        return _UPLOAD_REF_RE.sub(lambda m: f"uploads/{m.group(1)}/{m.group(2)}", text or "")
+
+    def paras(text: str) -> str:
+        return "".join(f"<p>{e(p.strip())}</p>" for p in re.split(r"\n\s*\n", text or "") if p.strip())
+
+    name = museum.get("name") or f"Museum {museum.get('id')}"
+    out = [f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{e(name)}: export</title>
+<style>body {{ font: 16px/1.6 Georgia, serif; color: #111; max-width: 780px; margin: 32px auto; padding: 0 16px; }}
+h1, h2, h3 {{ font-family: -apple-system, "Segoe UI", Arial, sans-serif; }} h2 {{ border-bottom: 1px solid #ccc; margin-top: 40px; }}
+.meta {{ color: #555; font-size: 14px; }} .page {{ border: 1px solid #ddd; border-radius: 8px; padding: 4px 16px; margin: 16px 0; }}
+img {{ max-width: 100%; }} dt {{ font-weight: bold; margin-top: 8px; }}</style></head><body>
+<h1>{e(name)}{" (" + e(museum.get("hull_number")) + ")" if museum.get("hull_number") else ""}</h1>
+<p class="meta">Exported from submarinedocent.org on {e(_date.today().isoformat())}. The same content is in the JSON
+files beside this page. See README.txt for what each file holds and how the text is licensed.</p>"""]
+    if museum.get("tagline"):
+        out.append(f"<p><em>{e(museum['tagline'])}</em></p>")
+    if museum.get("header_image_url"):
+        out.append(f'<figure><img src="{e(local(museum["header_image_url"]))}" alt="{e(museum.get("header_image_alt") or name)}">'
+                   f'<figcaption class="meta">{e(museum.get("header_image_credit") or "")}</figcaption></figure>')
+    for field, title in (("about", "The boat"), ("museum_text", "The museum")):
+        if museum.get(field):
+            out.append(f"<h2>{title}</h2>{paras(museum[field])}")
+    if museum.get("patrols"):
+        out.append("<h2>Patrols</h2><dl>")
+        for p in museum["patrols"]:
+            out.append(f"<dt>{e(p.get('label', ''))}{', ' + e(p['dates']) if p.get('dates') else ''}</dt>"
+                       f"<dd>{e(p.get('area', ''))}{'. ' if p.get('area') and p.get('result') else ''}{e(p.get('result', ''))}</dd>")
+        out.append("</dl>")
+        srcs = museum.get("patrols_sources") or []
+        if srcs:
+            out.append("<p class=meta>Sources: " + "; ".join(e(x.get("label", "")) + (f" ({e(x['url'])})" if x.get("url") else "")
+                                                        for x in srcs) + "</p>")
+    if museum.get("highlights"):
+        out.append("<h2>Highlights</h2>")
+        for h in museum["highlights"]:
+            out.append(f"<h3>{e(h.get('title', ''))}</h3>{paras(h.get('text', ''))}")
+    if pages:
+        out.append("<h2>Pages</h2>")
+        for pg in pages:
+            # Page content is HTML written in the editor: kept as written.
+            out.append(f'<div class="page"><h3>{e(pg.get("title", ""))}</h3>'
+                       f'{"<p class=meta>" + e(pg["description"]) + "</p>" if pg.get("description") else ""}'
+                       f'{local(pg.get("content", ""))}')
+            for a in pg.get("attachments") or []:
+                out.append(f'<p class="meta">Attachment: <a href="{e(local(a.get("url", "")))}">{e(a.get("filename", ""))}</a></p>')
+            out.append("</div>")
+    if faqs:
+        out.append(f"<h2>Questions and answers ({len(faqs)})</h2>")
+        for f in faqs:
+            status = "" if f["status"] == "accepted" else " <span class=meta>(draft, not yet shown to visitors)</span>"
+            out.append(f"<h3>{e(f.get('title', ''))}{status}</h3>{local(f.get('text', ''))}")
+            if f.get("credit"):
+                out.append(f"<p class=meta>{e(f['credit'])}</p>")
+            src = f.get("original_source") or f.get("source")
+            if src:
+                out.append(f"<p class=meta>Source: {e(src)}</p>")
+    if videos:
+        out.append(f"<h2>Videos ({len(videos)})</h2><ul>")
+        for v in videos:
+            credit = v.get("video_credit") or v.get("channel_name") or ""
+            out.append(f'<li><a href="{e(v.get("video_url", ""))}">{e(v.get("title", ""))}</a>'
+                       f'{" <span class=meta>(" + e(credit) + ")</span>" if credit else ""}</li>')
+        out.append("</ul>")
+    out.append("</body></html>")
+    return "\n".join(out)
+
+
+@app.get("/admin/museums/{museum_id}/export")
+def museum_export(museum_id: int):
+    """A zip of one museum: museum.json, pages.json, faqs.json, videos.json,
+    uploads/, index.html (readable) and README.txt."""
+    import zipfile
+    museum = next((m for m in _load_museums() if int(m.get("id") or 0) == museum_id), None)
+    if museum is None:
+        raise HTTPException(status_code=404, detail="Museum not found")
+    mid = str(museum_id)
+    pages = [p for p in _load_museum_pages() if str(p.get("museum_id") or "") == mid]
+    faqs = []
+    for rec in FAQ_ALL:
+        if str(rec.get("museum_id") or "").strip() != mid:
+            continue
+        row = {k: rec[k] for k in _EXPORT_FAQ_FIELDS if k in rec}
+        row["status"] = "accepted" if str(rec.get("chunk_id", "")).startswith(_ANSWERABLE_FAQ_PREFIXES) else "draft"
+        faqs.append(row)
+    faqs.sort(key=lambda r: (r["status"] != "accepted", str(r.get("display_order") or ""), r.get("chunk_id", "")))
+    videos = [{k: v for k, v in rec.items() if k not in _EXPORT_VIDEO_DROP}
+              for rec in _load_videos_raw() if str(rec.get("museum_id") or "").strip() == mid]
+
+    # Every upload the museum's record, pages and entries refer to, and each
+    # page's attachments, whether or not its content links to them.
+    refs = set()
+    blobs = [json.dumps(museum)] + [json.dumps(p) for p in pages] + [f.get("text", "") for f in faqs]
+    for blob in blobs:
+        for m in _UPLOAD_REF_RE.finditer(blob):
+            refs.add((m.group(1), m.group(2)))
+    missing = []
+    slug = museum.get("slug") or f"museum-{museum_id}"
+    stamp = _date.today().isoformat()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        dump = lambda obj: json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
+        z.writestr("museum.json", dump(museum))
+        z.writestr("pages.json", dump(pages))
+        z.writestr("faqs.json", dump(faqs))
+        z.writestr("videos.json", dump(videos))
+        for kind, rel in sorted(refs):
+            full = _export_upload_path(kind, rel)
+            if full:
+                z.write(full, f"uploads/{kind}/{rel}")
+            else:
+                missing.append(f"/{kind}/{rel}")
+        z.writestr("index.html", _museum_export_html(museum, pages, faqs, videos))
+        accepted = sum(1 for f in faqs if f["status"] == "accepted")
+        z.writestr("README.txt", "\n".join([
+            f"{museum.get('name') or 'Museum ' + mid}: export from submarinedocent.org, {stamp}",
+            "",
+            "index.html   everything below as one readable page",
+            "museum.json  the museum's record: profile, patrols, highlights, visit links",
+            f"pages.json   the museum's pages ({len(pages)})",
+            f"faqs.json    questions and answers about the boat ({accepted} accepted, {len(faqs) - accepted} drafts)",
+            f"videos.json  videos listed on the boat's page ({len(videos)}); the videos themselves stay with their owners",
+            f"uploads/     photographs and documents the pages and entries use "
+            f"({len(refs) - len(missing)} file{'' if len(refs) - len(missing) == 1 else 's'})",
+            "",
+            "Text: Creative Commons Attribution 4.0 International (CC BY 4.0), as for the rest of",
+            "submarinedocent.org. Photographs and videos are not covered by that license; each",
+            "belongs to its owner and is used with credit.",
+            "",
+            "Not included: who accepted each entry and review notes (internal working fields), and",
+            "the rights notes kept on videos.",
+        ] + (["", "Referenced but not found on the server:"] + missing if missing else [])) + "\n")
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{slug}-export-{stamp}.zip"',
+                             "Cache-Control": "no-store"})
+
+
 # ── Museum short URLs ────────────────────────────────────────────────────────
 # Registered LAST on purpose.  FastAPI matches routes in registration order, and
 # a single-segment path parameter placed earlier would shadow /health, /ask,

@@ -254,6 +254,42 @@ def main():
     r = client.get(f"/admin/museums/{mid}/report")
     check("the report needs admin credentials", r.status_code in (401, 403), f"got {r.status_code}")
 
+    # ── Museum export (11 Dec 2026) ──
+    import zipfile
+    seed_faqs = [e for e in m.FAQ_ALL if str(e.get("museum_id") or "") == str(oid)]
+    seed_pages = [p for p in m._load_museum_pages() if str(p.get("museum_id") or "") == str(oid)]
+    seed_videos = [v for v in m._load_videos_raw() if str(v.get("museum_id") or "") == str(oid)]
+    r = client.get(f"/admin/museums/{oid}/export", headers=auth)
+    check("export downloads a zip", r.status_code == 200 and r.headers.get("content-type") == "application/zip",
+          f"{r.status_code} {r.headers.get('content-type')}")
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    names = set(z.namelist())
+    check("export holds the six parts", {"museum.json", "pages.json", "faqs.json", "videos.json", "index.html",
+                                         "README.txt"} <= names, str(sorted(names))[:300])
+    faqs_out = json.loads(z.read("faqs.json"))
+    check("export carries every one of the museum's entries", len(faqs_out) == len(seed_faqs) and len(seed_faqs) > 0,
+          f"{len(faqs_out)} of {len(seed_faqs)}")
+    check("export marks each entry accepted or draft", all(f["status"] in ("accepted", "draft") for f in faqs_out))
+    check("export leaves out who accepted", not any("accepted_by" in f for f in faqs_out))
+    check("export carries the museum's pages", len(json.loads(z.read("pages.json"))) == len(seed_pages))
+    vids = json.loads(z.read("videos.json"))
+    check("export carries the museum's videos without rights or curator notes",
+          len(vids) == len(seed_videos) and not any("rights_note" in v or "curator_note" in v for v in vids))
+    other_row = json.loads(z.read("museum.json"))
+    check("export carries the museum's record", int(other_row["id"]) == oid)
+    if other_row.get("header_image_url"):
+        rel = other_row["header_image_url"].lstrip("/")
+        check("export includes the header photograph", f"uploads/{rel}" in names, rel)
+        check("index.html points at the photograph in the zip", f'src="uploads/{rel}"' in z.read("index.html").decode())
+    import html as html_lib
+    index = z.read("index.html").decode()
+    check("index.html lists every entry", all(html_lib.escape(f["title"]) in index for f in faqs_out))
+    check("nothing from another museum", not any(str(f.get("museum_id")) != str(oid) for f in faqs_out))
+    r = client.get(f"/admin/museums/{oid}/export")
+    check("export needs admin credentials", r.status_code in (401, 403), f"got {r.status_code}")
+    r = client.get("/admin/museums/9999/export", headers=auth)
+    check("export of an unknown museum is a 404", r.status_code == 404)
+
     shutil.rmtree(root, ignore_errors=True)
     print(f"\n{'FAILED' if failures else 'ok'}: {len(failures)} failure(s)")
     sys.exit(1 if failures else 0)

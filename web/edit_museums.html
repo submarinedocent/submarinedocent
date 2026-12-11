@@ -159,6 +159,7 @@
       font-family: inherit;
     }
 
+    a.action-btn { display: inline-flex; align-items: center; text-decoration: none; }
     .action-btn:hover:not(:disabled) { background: #30363d; }
     .action-btn:disabled { opacity: 0.6; cursor: wait; }
 
@@ -533,6 +534,8 @@
           <div class="card-actions">
             <button class="action-btn edit-btn" type="button" data-id="${m.id}">Edit</button>
             <button class="action-btn danger delete-btn" type="button" data-id="${m.id}">Delete</button>
+            <a class="action-btn" href="/admin/museums/${m.id}/report" target="_blank" rel="noopener">Monthly report</a>
+            <a class="action-btn" href="/admin/museums/${m.id}/export">Export (zip)</a>
           </div>
         </div>
       `).join('');
