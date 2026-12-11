@@ -277,6 +277,9 @@ def main():
           len(vids) == len(seed_videos) and not any("rights_note" in v or "curator_note" in v for v in vids))
     other_row = json.loads(z.read("museum.json"))
     check("export carries the museum's record", int(other_row["id"]) == oid)
+    readme = z.read("README.txt").decode()
+    check("README says photographs and third-party video are not covered by CC BY 4.0",
+          "Photographs and third-party video keep their own rights and are not covered by\nCC BY 4.0." in readme, readme[-400:])
     if other_row.get("header_image_url"):
         rel = other_row["header_image_url"].lstrip("/")
         check("export includes the header photograph", f"uploads/{rel}" in names, rel)
