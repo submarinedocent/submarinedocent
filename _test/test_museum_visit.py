@@ -194,6 +194,25 @@ def main():
     check("/ask returns the credit with the answer", r.json().get("credit") == "Reviewed by the Test Maritime Museum.",
           json.dumps(r.json())[:200])
 
+    # ── Museum scope filters other museums' records (Irving, 11 Dec 2026) ──
+    cod = next(e for e in m.FAQ_ALL if str(e.get("museum_id") or "") and str(e.get("museum_id")) != str(mid)
+               and str(e.get("chunk_id", "")).startswith("faq_"))
+    owner = str(cod["museum_id"])
+    museum_of = {e.get("chunk_id"): str(e.get("museum_id") or "") for e in m.FAQ_ALL}
+
+    def answered(q, museum=""):
+        body = {"question_text": q, **({"museum_id": museum} if museum else {})}
+        d = client.post("/ask", json=body, headers=test).json()
+        return d.get("faq_id") or ((d.get("citations") or [{}])[0].get("chunk_id")) or ""
+
+    check("without a museum, another museum's record still answers its own title", answered(cod["title"]) == cod["chunk_id"])
+    check("on that museum's page it answers too", answered(cod["title"], owner) == cod["chunk_id"])
+    got = answered(cod["title"], str(mid))
+    check("on a different museum's page it never answers", museum_of.get(got, "") in ("", str(mid)), f"{got} (museum {museum_of.get(got)})")
+    general = next(e for e in m.FAQ_ALL if str(e.get("chunk_id", "")).startswith("faq_") and not e.get("museum_id")
+                   and answered(e["title"]) == e["chunk_id"])
+    check("a record with no museum still answers on a museum page", answered(general["title"], str(mid)) == general["chunk_id"])
+
     # ── Part 4: the monthly report ──
     import datetime
     month = datetime.date.today().strftime("%Y-%m")

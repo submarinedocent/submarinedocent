@@ -2933,6 +2933,15 @@ def retrieve(
         for ch in chunks:
             if compartment_filter and ch.get("compartment_id") != compartment_id:
                 continue
+            # Asked from a museum's own page, another museum's records are out
+            # (Irving, 11 December 2026): on Cobia's page, "Why is she named
+            # Cobia?" was answered with Cod's "Why is she named Cod?".  Records
+            # with no museum_id compete as before.  Checked before any scoring,
+            # so an excluded record leaves no trace in the title boosts.
+            if museum_id:
+                owner = str(ch.get("museum_id") or "").strip()
+                if owner and owner != museum_id:
+                    continue
 
             text = ch.get("text", "") or ""
             title_text = _get_chunk_title(ch, text)
@@ -2972,9 +2981,10 @@ def retrieve(
                     _faq_title_boosted.add(cid)
 
             # Asked from a museum's own page, its records come first.  A boost
-            # and not a filter: a visitor on the Cod page still gets the shared
-            # corpus for general submarine questions, and would otherwise be
-            # stranded with only whatever has been written about one boat.
+            # and not a filter for the shared corpus: a visitor on the Cod page
+            # still gets it for general submarine questions, and would
+            # otherwise be stranded with only whatever has been written about
+            # one boat.  (Another museum's records are filtered out above.)
             if museum_id and str(ch.get("museum_id") or "").strip() == museum_id:
                 effective_weight *= MUSEUM_BOOST
 
