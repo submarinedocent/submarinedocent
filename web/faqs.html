@@ -133,6 +133,12 @@
       margin-top: 6px;
     }
 
+    .faq-credit {
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-top: 10px;
+    }
+
     .faq-boat {
       margin-top: 12px;
       font-size: 13px;
@@ -2676,7 +2682,7 @@
               <span class="faq-q-text">${highlight(faq.title, q)}</span>
               <span class="faq-chevron">&#9654;</span>
             </div>
-            <div class="faq-answer">${answerToHtml(faq.answer, q)}${faqVideoHtml(faq.video)}${relatedLinksHtml(faq.related_links)}${faq.boat_name ? `<p class="faq-boat">Boat: ${escHtml(faq.boat_name)}</p>` : ''}</div>`;
+            <div class="faq-answer">${answerToHtml(faq.answer, q)}${faq.credit ? `<p class="faq-credit">${escHtml(faq.credit)}</p>` : ''}${faqVideoHtml(faq.video)}${relatedLinksHtml(faq.related_links)}${faq.boat_name ? `<p class="faq-boat">Boat: ${escHtml(faq.boat_name)}</p>` : ''}</div>`;
           item.querySelector('.faq-q').addEventListener('click', () => {
             const isOpen = item.classList.toggle('open');
             item.querySelector('.faq-q').setAttribute('aria-expanded', String(isOpen));

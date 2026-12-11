@@ -60,6 +60,42 @@ const SiteHeader = (() => {
     const wrapper = document.createElement('div');
     wrapper.innerHTML = html;
     document.body.insertBefore(wrapper, document.body.firstChild);
+    museumHost(wrapper.querySelector('#topnav'));
+  }
+
+  // On a museum's own hostname (cobia.submarinedocent.org, say) the boat's
+  // name replaces Home and leads to /, the boat's page; Ask the Docent, FAQs
+  // and About stay.  The server says whether this host is a museum's; the
+  // answer is kept for the browser session, so most pages ask once.
+  const HOST_KEY = 'sdMuseumHost:' + location.host;
+
+  function brandAsMuseum(nav, museum) {
+    if (!nav || !museum || !museum.name) return;
+    const brand = nav.querySelector('.topnav-brand');
+    brand.textContent = museum.name;
+    brand.href = '/';
+    const links = nav.querySelector('.topnav-links');
+    links.innerHTML = '';
+    [['Ask the Docent', ASK_HREF], ['FAQs', BRAND_HREF], ['About', ABOUT_HREF]].forEach(([text, href]) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.textContent = text;
+      links.appendChild(a);
+    });
+  }
+
+  function museumHost(nav) {
+    let cached = null;
+    try { cached = sessionStorage.getItem(HOST_KEY); } catch (e) { /* storage blocked */ }
+    if (cached !== null) {
+      if (cached) { try { brandAsMuseum(nav, JSON.parse(cached)); } catch (e) { /* stale entry */ } }
+      return;
+    }
+    fetch('/api/museums/by-host').then(r => (r.ok ? r.json() : null)).then(data => {
+      const museum = data && data.museum_id ? data : null;
+      try { sessionStorage.setItem(HOST_KEY, museum ? JSON.stringify(museum) : ''); } catch (e) { /* storage blocked */ }
+      if (museum) brandAsMuseum(nav, museum);
+    }).catch(() => { /* the main site's header stays */ });
   }
 
   return { render };

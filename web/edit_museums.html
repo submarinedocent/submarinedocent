@@ -251,6 +251,11 @@
     }
 
     .modal-textarea { min-height: 100px; resize: vertical; line-height: 1.6; }
+    #visit-partner { margin-top: 26px; padding-top: 18px; border-top: 1px solid #30363d; }
+    #visit-partner .section-head { font-size: 17px; margin: 0 0 6px; color: #e6edf3; }
+    #visit-partner .section-note { font-size: 13px; color: #8b949e; margin: 0 0 14px; }
+    .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 560px) { .field-row { grid-template-columns: 1fr; } }
 
     .modal-footer {
       display: flex;
@@ -350,6 +355,63 @@
       <label class="field-label" for="f-description">Description <span class="optional">(optional)</span></label>
       <textarea class="modal-textarea" id="f-description" placeholder="Brief description shown on the public page…"></textarea>
 
+      <!-- Visit and partner (Cobia showcase, 11 Dec 2026).  Shown when editing
+           a museum; these fields are saved with PUT and a new museum has none. -->
+      <section id="visit-partner">
+        <h3 class="section-head">Visit and partner</h3>
+        <p class="section-note">Links must start with https://. Leave a field empty to remove it. Never copy a museum's logo from its website: use only one the museum has sent.</p>
+
+        <label class="field-label" for="f-museum-name">Museum's own name <span class="optional">(for the partner line and Plan your visit)</span></label>
+        <input class="modal-input" id="f-museum-name" type="text" placeholder="e.g. Wisconsin Maritime Museum" autocomplete="off">
+
+        <div class="field-row">
+          <div>
+            <label class="field-label" for="f-partner-status">Partner status</label>
+            <select class="modal-input" id="f-partner-status">
+              <option value="independent">Independent (not affiliated)</option>
+              <option value="partner">Partner (prepared with the museum)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="f-partner-since">Partner since <span class="optional">(YYYY-MM-DD)</span></label>
+            <input class="modal-input" id="f-partner-since" type="text" placeholder="e.g. 2026-12-10" autocomplete="off">
+          </div>
+        </div>
+
+        <label class="field-label" for="f-hosts">Own addresses <span class="optional">(hostnames, comma-separated, at most 3)</span></label>
+        <input class="modal-input" id="f-hosts" type="text" placeholder="e.g. cobia.submarinedocent.org" autocomplete="off">
+
+        <label class="field-label" for="f-logo-url">Logo <span class="optional">(https:// or /museum_uploads/, partner pages only)</span></label>
+        <input class="modal-input" id="f-logo-url" type="text" autocomplete="off">
+        <div class="field-row">
+          <div>
+            <label class="field-label" for="f-logo-alt">Logo alt text</label>
+            <input class="modal-input" id="f-logo-alt" type="text" placeholder="e.g. Wisconsin Maritime Museum logo" autocomplete="off">
+          </div>
+          <div>
+            <label class="field-label" for="f-accent">Accent colour <span class="optional">(#rrggbb)</span></label>
+            <input class="modal-input" id="f-accent" type="text" placeholder="e.g. #ffc107" autocomplete="off">
+          </div>
+        </div>
+
+        <label class="field-label" for="f-tickets">Buy tickets</label>
+        <input class="modal-input" id="f-tickets" type="url" autocomplete="off">
+        <label class="field-label" for="f-hours">Hours and directions</label>
+        <input class="modal-input" id="f-hours" type="url" autocomplete="off">
+        <label class="field-label" for="f-plan">Plan your visit</label>
+        <input class="modal-input" id="f-plan" type="url" autocomplete="off">
+        <label class="field-label" for="f-donate">Donate</label>
+        <input class="modal-input" id="f-donate" type="url" autocomplete="off">
+        <label class="field-label" for="f-membership">Membership</label>
+        <input class="modal-input" id="f-membership" type="url" autocomplete="off">
+        <label class="field-label" for="f-address">Address</label>
+        <input class="modal-input" id="f-address" type="text" autocomplete="off">
+        <label class="field-label" for="f-phone">Phone</label>
+        <input class="modal-input" id="f-phone" type="text" autocomplete="off">
+        <label class="field-label" for="f-links">Other links <span class="optional">(at most 4, one per line: Label | https://…)</span></label>
+        <textarea class="modal-textarea" id="f-links" placeholder="Stay overnight aboard | https://…"></textarea>
+      </section>
+
       <div class="modal-footer">
         <button class="btn" id="modal-save-btn" type="button">Save</button>
         <span class="modal-status" id="modal-status"></span>
@@ -378,7 +440,47 @@
     let editingId = null;
     let initialSnapshot = '';
 
-    const FIELD_IDS = ['f-name', 'f-designation', 'f-location', 'f-url', 'f-description'];
+    const FIELD_IDS = ['f-name', 'f-designation', 'f-location', 'f-url', 'f-description',
+      'f-museum-name', 'f-partner-status', 'f-partner-since', 'f-hosts', 'f-logo-url', 'f-logo-alt', 'f-accent',
+      'f-tickets', 'f-hours', 'f-plan', 'f-donate', 'f-membership', 'f-address', 'f-phone', 'f-links'];
+    const VISIT_FIELDS = { 'f-tickets': 'tickets_url', 'f-hours': 'hours_url', 'f-plan': 'plan_url',
+      'f-donate': 'donate_url', 'f-membership': 'membership_url', 'f-address': 'address', 'f-phone': 'phone' };
+
+    function fillVisitPartner(m) {
+      const v = (m && m.visit) || {};
+      const b = (m && m.brand) || {};
+      const set = (id, value) => { document.getElementById(id).value = value ?? ''; };
+      set('f-museum-name', m?.museum_name);
+      set('f-partner-status', m?.partner_status || 'independent');
+      set('f-partner-since', m?.partner_since);
+      set('f-hosts', (m?.hosts || []).join(', '));
+      set('f-logo-url', b.logo_url);
+      set('f-logo-alt', b.logo_alt);
+      set('f-accent', b.accent_color);
+      Object.entries(VISIT_FIELDS).forEach(([id, key]) => set(id, v[key]));
+      set('f-links', (v.links || []).map(l => `${l.label} | ${l.url}`).join('\n'));
+      // A new museum has nowhere to save these until it exists.
+      document.getElementById('visit-partner').hidden = !m;
+    }
+
+    // The section as the API takes it.  "Label | https://..." per line.
+    function visitPartnerPayload() {
+      const val = id => document.getElementById(id).value.trim();
+      const visit = {};
+      Object.entries(VISIT_FIELDS).forEach(([id, key]) => { visit[key] = val(id); });
+      visit.links = val('f-links').split('\n').map(line => line.trim()).filter(Boolean).map(line => {
+        const at = line.lastIndexOf('|');
+        return at < 0 ? { label: line, url: '' } : { label: line.slice(0, at).trim(), url: line.slice(at + 1).trim() };
+      });
+      return {
+        museum_name: val('f-museum-name'),
+        partner_status: val('f-partner-status'),
+        partner_since: val('f-partner-since'),
+        hosts: val('f-hosts').split(',').map(h => h.trim().toLowerCase()).filter(Boolean),
+        brand: { logo_url: val('f-logo-url'), logo_alt: val('f-logo-alt'), accent_color: val('f-accent') },
+        visit,
+      };
+    }
 
     function currentSnapshot() {
       return FIELD_IDS.map(id => document.getElementById(id).value).join('\u0001');
@@ -455,6 +557,7 @@
       document.getElementById('f-location').value    = museum?.location    ?? '';
       document.getElementById('f-url').value         = museum?.url         ?? '';
       document.getElementById('f-description').value = museum?.description ?? '';
+      fillVisitPartner(museum);
       document.getElementById('modal-status').textContent = '';
       document.getElementById('modal-status').className = 'modal-status';
       initialSnapshot = currentSnapshot();
@@ -518,6 +621,7 @@
       statusEl.className = 'modal-status';
       try {
         if (editingId) {
+          Object.assign(payload, visitPartnerPayload());
           await sendJson(`${API}/admin/museums/${editingId}`, { method: 'PUT', body: JSON.stringify(payload) });
         } else {
           await sendJson(`${API}/admin/museums`, { method: 'POST', body: JSON.stringify(payload) });

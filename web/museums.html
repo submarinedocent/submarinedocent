@@ -28,6 +28,16 @@
       padding: 40px 24px 56px;
     }
 
+    .museum-offer {
+      margin: 0 0 16px;
+      color: #c9d1d9;
+    }
+
+    .museum-offer a {
+      color: #ffd65a;
+      text-underline-offset: 3px;
+    }
+
     .museum-search {
       margin-bottom: 24px;
       padding: 18px;
@@ -1116,6 +1126,124 @@
         padding: 18px;
       }
     }
+
+    /* Visit bar, partner line and Plan your visit (Cobia showcase, 11 Dec
+       2026).  Every link goes through /go/{museum}/{key}, which counts the
+       click and sends the visitor to the museum's own page. */
+    .mp-visitbar {
+      margin: 22px 0 0;
+      padding: 16px 18px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 16px;
+    }
+
+    .mp-visitbar h2 {
+      font-size: 18px;
+      margin: 0 auto 0 0;
+      color: #f0f6fc;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .mp-visitbar .mp-logo {
+      max-height: 40px;
+      max-width: 160px;
+      object-fit: contain;
+    }
+
+    .mp-visitbar .mp-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .mp-btn {
+      display: inline-block;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      text-decoration: none;
+      border: 1px solid #ffc107;
+      color: #ffc107;
+      white-space: nowrap;
+    }
+
+    .mp-btn:hover {
+      background: rgba(255, 193, 7, 0.1);
+      color: #ffd65a;
+    }
+
+    .mp-btn.primary {
+      background: #ffc107;
+      color: #0a0f1a;
+    }
+
+    .mp-btn.primary:hover {
+      background: #ffd65a;
+      color: #0a0f1a;
+    }
+
+    .mp-member {
+      color: #ffd65a;
+      font-size: 14px;
+      text-underline-offset: 3px;
+    }
+
+    .mp-standing {
+      font-size: 13px;
+      color: #8b949e;
+      margin: 10px 4px 0;
+    }
+
+    .mp-plan {
+      margin-top: 36px;
+    }
+
+    .mp-plan h2 {
+      font-size: 22px;
+      margin: 0 0 12px;
+      color: #f0f6fc;
+    }
+
+    .mp-plan p {
+      margin: 0 0 6px;
+      color: #c9d1d9;
+    }
+
+    .mp-plan a {
+      color: #ffd65a;
+      text-underline-offset: 3px;
+    }
+
+    .mp-plan ul {
+      margin: 10px 0 0;
+      padding-left: 1.2rem;
+    }
+
+    .faq-credit,
+    .museum-answer .credit {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #8b949e;
+    }
+
+    @media (max-width: 520px) {
+      .mp-visitbar h2 {
+        flex-basis: 100%;
+      }
+
+      .mp-btn {
+        padding: 9px 12px;
+        font-size: 14px;
+      }
+    }
   </style>
 </head>
 
@@ -1196,9 +1324,13 @@
 
     // ?museum=<id> shows one museum instead of the list. /cod and the other
     // short URLs redirect here, so this is the landing view for a boat.
+    // On a museum's own hostname, / is that museum's page (set from
+    // /api/museums/by-host when the page loads).
+    let hostMuseumId = null;
+
     function getMuseumId() {
       const raw = new URLSearchParams(location.search).get('museum');
-      if (!raw) return null;
+      if (!raw) return location.pathname === '/' ? hostMuseumId : null;
       const id = parseInt(raw, 10);
       return Number.isNaN(id) ? null : id;
     }
@@ -1421,7 +1553,8 @@
       const museumsToRender = museumSearch.results
         ? museumSearch.results.map(result => ({ ...result.museum, _distanceMiles: result.distanceMiles }))
         : allMuseums;
-      main.innerHTML = museumSearchHtml() + museumsToRender.map(m => {
+      main.innerHTML = `<p class="museum-offer">Run a museum submarine? <a href="/web/for-museums.html">See what we offer museums.</a></p>`
+        + museumSearchHtml() + museumsToRender.map(m => {
         const pages = pagesByMuseumId[m.id] || [];
         return `<div class="museum-card">
           <div class="museum-body">
@@ -1490,6 +1623,7 @@
         if (!answer) { out.textContent = 'No answer came back for that one.'; return; }
         const cite = (data.citations && data.citations[0]) || null;
         out.innerHTML = `<div>${esc(answer).replace(/\n+/g, '<br><br>')}</div>`
+          + (data.credit ? `<div class="credit">${esc(data.credit)}</div>` : '')
           + (cite && cite.display_citation
             ? `<div class="src">${esc(cite.display_citation)}</div>` : '');
       } catch (err) {
@@ -1526,7 +1660,7 @@
               <span class="faq-q-text">${esc(f.title)}</span>
               <span class="faq-chevron">&#9654;</span>
             </div>
-            <div class="faq-answer">${f.answer || ''}${faqVideoHtml(f.video)}</div>
+            <div class="faq-answer">${f.answer || ''}${f.credit ? `<div class="faq-credit">${esc(f.credit)}</div>` : ''}${faqVideoHtml(f.video)}</div>
           </div>`).join('');
     }
 
@@ -1567,42 +1701,55 @@
       });
     }
 
-    // Compartment Tours only: this section is the boat's walkthrough, in the
-    // order a visitor walks it, not a dump of everything filed under the museum.
+    // Compartment Tours first: the boat's walkthrough, in the order a visitor
+    // walks it.  Then any other video scoped to the museum, under its own
+    // category (11 Dec 2026: Cobia's tours and lecture are filed under
+    // Museums).  Only videos given the museum's id appear, never everything
+    // filed under a category.
     const MUSEUM_VIDEO_CATEGORY = 'Compartment Tours';
     let museumPlayable = [];
+    const byOrder = (a, b) => {
+      const av = parseInt(a.display_order, 10);
+      const bv = parseInt(b.display_order, 10);
+      if (Number.isNaN(av) && Number.isNaN(bv)) return 0;
+      if (Number.isNaN(av)) return 1;
+      if (Number.isNaN(bv)) return -1;
+      return av - bv;
+    };
 
     async function museumVideos(museumId) {
       try {
         const res = await fetch(`/api/videos?museum_id=${encodeURIComponent(museumId)}`);
         if (!res.ok) return [];
         const groups = await res.json();
-        const group = groups.find(g => g.category === MUSEUM_VIDEO_CATEGORY);
-        return (group ? group.videos : []).slice().sort((a, b) => {
-          const av = parseInt(a.display_order, 10);
-          const bv = parseInt(b.display_order, 10);
-          if (Number.isNaN(av) && Number.isNaN(bv)) return 0;
-          if (Number.isNaN(av)) return 1;
-          if (Number.isNaN(bv)) return -1;
-          return av - bv;
-        });
+        // /api/videos can list one video under two categories; show it once.
+        const seen = new Set();
+        const ordered = [
+          ...groups.filter(g => g.category === MUSEUM_VIDEO_CATEGORY),
+          ...groups.filter(g => g.category !== MUSEUM_VIDEO_CATEGORY),
+        ];
+        return ordered.map(g => ({
+          category: g.category,
+          videos: (g.videos || []).filter(v => !seen.has(v.id) && seen.add(v.id)).slice().sort(byOrder),
+        })).filter(g => g.videos.length);
       } catch (err) {
         // A failed fetch costs this section, not the page.
         return [];
       }
     }
 
-    function museumVideosHtml(videos) {
-      if (!videos.length) return '';
+    function museumVideosHtml(groups) {
+      if (!groups.length) return '';
       museumPlayable = [];
-      const cards = videos
-        .map(v => VideoCard.html(v, entry => museumPlayable.push(entry) - 1))
-        .join('');
-      if (!cards) return '';
-      return `<div class="museum-videos">
-        <h3>${MUSEUM_VIDEO_CATEGORY} (${videos.length})</h3>
-        ${cards}
-      </div>`;
+      return groups.map(g => {
+        const cards = g.videos
+          .map(v => VideoCard.html(v, entry => museumPlayable.push(entry) - 1))
+          .join('');
+        return cards ? `<div class="museum-videos">
+          <h3>${esc(g.category)} (${g.videos.length})</h3>
+          ${cards}
+        </div>` : '';
+      }).join('');
     }
 
     function wireMuseumVideos() {
@@ -1678,6 +1825,80 @@
     // profile fields; the name, photo, credit and website are the row's
     // existing fields.  Each section is drawn only if its fields are filled,
     // so a museum can be brought over a section at a time.
+    // ── Visit bar, partner line, Plan your visit ───────────────────────────
+    // Links go through /go/{museum}/{key}: the server looks the address up on
+    // the museum's record and counts the click.  Hours are a link, never text,
+    // because museums change them by the season.
+    const EXT = 'target="_blank" rel="noopener noreferrer"';
+    const goUrl = (m, key) => `/go/${encodeURIComponent(m.id)}/${key}`;
+    // "USS Cobia" -> "Cobia", for "Visit Cobia".
+    const shortName = m => String(m.name || '').replace(/^USS\s+/i, '').trim() || m.name;
+    const hasVisit = m => Boolean(m.visit && Object.keys(m.visit).length);
+    const isPartner = m => m.partner_status === 'partner';
+
+    function visitBarHtml(m) {
+      const v = m.visit || {};
+      const btns = [
+        ['tickets', v.tickets_url, 'Buy tickets', ' primary'],
+        ['hours', v.hours_url, 'Hours and directions', ''],
+        ['donate', v.donate_url, 'Donate', ''],
+      ].filter(b => String(b[1] || '').trim());
+      const member = String(v.membership_url || '').trim();
+      if (!btns.length && !member) return '';
+      // A logo only on a partner's page, and only once the museum has sent it.
+      const brand = isPartner(m) ? (m.brand || {}) : {};
+      const logo = brand.logo_url && brand.logo_alt
+        ? `<img class="mp-logo" src="${esc(brand.logo_url)}" alt="${esc(brand.logo_alt)}">` : '';
+      const accent = brand.accent_color ? ` style="border-color:${esc(brand.accent_color)}"` : '';
+      return `
+        <section class="mp-visitbar" aria-label="Visit ${esc(shortName(m))}"${accent}>
+          <h2>${logo}Visit ${esc(shortName(m))}</h2>
+          ${btns.length ? `<div class="mp-btns">${btns.map(b =>
+            `<a class="mp-btn${b[3]}" href="${goUrl(m, b[0])}" ${EXT}>${esc(b[2])}</a>`).join('')}</div>` : ''}
+          ${member ? `<a class="mp-member" href="${goUrl(m, 'membership')}" ${EXT}>Become a member</a>` : ''}
+        </section>`;
+    }
+
+    // What the page is: prepared with the museum, or independent of it
+    // (decision 1).  Cod's page must not imply a partnership nobody agreed to.
+    function standingHtml(m) {
+      if (isPartner(m)) {
+        const who = String(m.museum_name || '').trim();
+        return who ? `<p class="mp-standing">Prepared with the ${esc(who)}.</p>` : '';
+      }
+      return `<p class="mp-standing">An independent page about ${esc(m.name)}, built from public sources. Not affiliated with the museum.</p>`;
+    }
+
+    function planHtml(m) {
+      if (!hasVisit(m)) return '';
+      const v = m.visit;
+      const who = String(m.museum_name || '').trim();
+      const tel = String(v.phone || '').replace(/[^\d+]/g, '');
+      const links = (v.links || []).map((l, i) =>
+        `<li><a href="${goUrl(m, 'link' + (i + 1))}" ${EXT}>${esc(l.label)}</a></li>`).join('');
+      return `
+        <section class="mp-plan museum-card" id="plan">
+          <div class="museum-body">
+            <h2>Plan your visit</h2>
+            ${who ? `<p><strong>${esc(who)}</strong></p>` : ''}
+            ${v.address ? `<p>${esc(v.address)}</p>` : ''}
+            ${v.phone ? `<p><a href="tel:${esc(tel)}">${esc(v.phone)}</a></p>` : ''}
+            ${v.plan_url ? `<p><a href="${goUrl(m, 'plan')}" ${EXT}>Plan your visit on the museum's website</a></p>` : ''}
+            ${links ? `<ul>${links}</ul>` : ''}
+          </div>
+        </section>`;
+    }
+
+    // Both addresses of a museum with its own hostname name that hostname as
+    // the page, so search engines list one page, not two.
+    function setCanonical(m) {
+      let link = document.querySelector('link[rel="canonical"]');
+      const hosts = (m && m.hosts) || [];
+      if (!hosts.length) { if (link && !link.dataset.server) link.remove(); return; }
+      if (!link) { link = document.createElement('link'); link.rel = 'canonical'; document.head.appendChild(link); }
+      link.href = `https://${hosts[0]}/`;
+    }
+
     function hasMuseumProfile(m) {
       return Boolean((m.tagline || '').trim() || (m.about || '').trim() || (m.museum_text || '').trim()
         || (m.patrols || []).length || (m.highlights || []).length);
@@ -1708,7 +1929,9 @@
 
       const about = (m.about || '').trim();
       const museumText = (m.museum_text || '').trim();
-      const website = (m.website || '').trim();
+      // The visit bar and Plan your visit replace this link when the museum
+      // has a visit block; a museum without one keeps it.
+      const website = hasVisit(m) ? '' : (m.website || '').trim();
       const aboutHtml = (about || museumText) ? `
         <section class="mp-section" id="about">
           <h2>About</h2>
@@ -1750,7 +1973,7 @@
         patrolsHtml && ['patrols', 'Patrols'],
         highlightsHtml && ['highlights', 'Highlights'],
         sections.questions && ['questions', 'Questions'],
-        sections.tours && ['tours', 'Compartment Tours'],
+        sections.tours && ['tours', sections.toursLabel || 'Compartment Tours'],
       ].filter(Boolean);
 
       return `
@@ -1765,6 +1988,8 @@
           ${photo ? `<p class="mp-credit">${esc(credit)}</p>` : ''}
           ${facts.length ? `<div class="mp-facts">${facts.map(f =>
             `<div class="mp-fact"><div class="k">${esc(f[0])}</div><div class="v">${esc(f[1])}</div></div>`).join('')}</div>` : ''}
+          ${visitBarHtml(m)}
+          ${standingHtml(m)}
         </header>
         ${nav.length > 1 ? `<nav class="mp-secnav" aria-label="Page sections">${nav.map(n =>
           `<a href="#${n[0]}">${esc(n[1])}</a>`).join('')}</nav>` : ''}
@@ -1806,32 +2031,38 @@
         // the museum's pages (with "About these answers"), the list of
         // records, and the Compartment Tours videos.
         const videosHtml = museumVideosHtml(videos);
+        setCanonical(m);
         main.innerHTML = `
           <div class="detail-breadcrumb">
             <a href="/web/museums.html">All museums</a>
             <span class="sep">/</span>
             <span class="current">${esc(m.name)}</span>
           </div>
-          ${museumProfileHtml(m, { questions: faqs.length > 0, tours: Boolean(videosHtml) })}
+          ${museumProfileHtml(m, { questions: true, tours: Boolean(videosHtml),
+                                   toursLabel: videos.length === 1 ? videos[0].category : 'Videos' })}
           <div class="museum-card mp-below">
             <div class="museum-body">
-              <div id="questions">${faqs.length ? museumAskHtml(m.id, faqs) : ''}</div>
+              <div id="questions">${museumAskHtml(m.id, faqs)}</div>
               ${renderMuseumArticles(m.id)}
               ${pages.length ? renderTopPages(pages, m.id) : ''}
               ${museumFaqListHtml(faqs)}
               <div id="tours">${videosHtml}</div>
             </div>
-          </div>`;
+          </div>
+          ${planHtml(m)}`;
         wireMuseumView(m.id);
         return;
       }
 
+      setCanonical(m);
       main.innerHTML = `
         <div class="detail-breadcrumb">
           <a href="/web/museums.html">All museums</a>
           <span class="sep">/</span>
           <span class="current">${esc(m.name)}</span>
         </div>
+        ${visitBarHtml(m)}
+        ${standingHtml(m)}
         <div class="museum-card">
           <div class="museum-body">
             <div class="museum-intro">
@@ -1853,7 +2084,8 @@
             ${museumFaqListHtml(faqs)}
             ${museumVideosHtml(videos)}
           </div>
-        </div>`;
+        </div>
+        ${planHtml(m)}`;
       wireMuseumView(m.id);
     }
 
@@ -1951,6 +2183,12 @@
           museums.map(m => fetch(`/api/museums/${m.id}/pages`).then(r => r.ok ? r.json() : []).catch(() => []))
         );
         museums.forEach((m, i) => { pagesByMuseumId[m.id] = allPages[i]; });
+        if (location.pathname === '/' && !location.search) {
+          try {
+            const res = await fetch('/api/museums/by-host');
+            if (res.ok) hostMuseumId = (await res.json()).museum_id || null;
+          } catch (err) { /* not a museum host */ }
+        }
         renderView();
       })
       .catch(() => {
