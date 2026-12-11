@@ -349,8 +349,8 @@
       <label class="field-label" for="f-location">Location <span class="optional">(optional)</span></label>
       <input class="modal-input" id="f-location" type="text" placeholder="e.g. Pier 45, San Francisco, CA" autocomplete="off">
 
-      <label class="field-label" for="f-url">URL <span class="optional">(optional)</span></label>
-      <input class="modal-input" id="f-url" type="text" placeholder="e.g. https://maritime.org/ship/pampanito/" autocomplete="off">
+      <label class="field-label" for="f-url">Museum website <span class="optional">(optional)</span></label>
+      <input class="modal-input" id="f-url" type="text" placeholder="e.g. https://www.wisconsinmaritime.org" autocomplete="off">
 
       <label class="field-label" for="f-description">Description <span class="optional">(optional)</span></label>
       <textarea class="modal-textarea" id="f-description" placeholder="Brief description shown on the public page…"></textarea>
@@ -555,7 +555,10 @@
       document.getElementById('f-name').value        = museum?.name        ?? '';
       document.getElementById('f-designation').value = museum?.designation ?? '';
       document.getElementById('f-location').value    = museum?.location    ?? '';
-      document.getElementById('f-url').value         = museum?.url         ?? '';
+      // The public page reads "website"; "url" is what this form used to
+      // write, where nothing read it.  An old value still shows if it is all
+      // a museum has.
+      document.getElementById('f-url').value         = museum?.website || museum?.url || '';
       document.getElementById('f-description').value = museum?.description ?? '';
       fillVisitPartner(museum);
       document.getElementById('modal-status').textContent = '';
@@ -614,7 +617,7 @@
         name,
         designation: document.getElementById('f-designation').value.trim(),
         location:    document.getElementById('f-location').value.trim(),
-        url:         document.getElementById('f-url').value.trim(),
+        website:     document.getElementById('f-url').value.trim(),
         description: document.getElementById('f-description').value.trim(),
       };
       statusEl.textContent = 'Saving…';

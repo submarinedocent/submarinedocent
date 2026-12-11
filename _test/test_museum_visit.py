@@ -123,6 +123,16 @@ def main():
           and stored()["brand"].get("accent_color") == "#ffc107", r.text[:200])
     client.put(f"/admin/museums/{mid}", json={"brand": {}}, headers=auth)
 
+    # ── The editor's website field (11 Dec 2026) ──
+    r = client.post("/admin/museums", json={"name": "USS Test Create", "website": "https://create.example.org"}, headers=auth)
+    check("a new museum keeps its website", r.status_code == 200 and r.json()["museum"].get("website") == "https://create.example.org",
+          r.text[:200])
+    r = client.post("/admin/museums", json={"name": "USS Test Bad", "website": "javascript:alert(1)"}, headers=auth)
+    check("a new museum's website must be a web link", r.status_code == 400)
+    editor = open(os.path.join(REPO, "web", "edit_museums.html"), encoding="utf-8").read()
+    check("the editor sends website, not url", "website:     document.getElementById('f-url')" in editor
+          and "url:         document.getElementById('f-url')" not in editor)
+
     # ── Part 2: /go ──
     r = client.get(f"/go/{mid}/tickets", headers=test, follow_redirects=False)
     check("/go redirects to the tickets page", r.status_code == 302

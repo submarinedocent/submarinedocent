@@ -6977,9 +6977,15 @@ async def create_museum(request: Request):
         "designation": (body.get("designation") or "").strip(),
         "location": (body.get("location") or "").strip(),
         "url": (body.get("url") or "").strip(),
+        # The public page reads "website".  Until 11 December 2026 the editor
+        # sent "url", which nothing reads.
+        "website": (body.get("website") or "").strip(),
         "description": (body.get("description") or "").strip(),
         "slug": _clean_museum_slug(body.get("slug"), museums),
     }
+    for field in ("url", "website"):
+        if new_entry[field] and not (_SAFE_LINK_SCHEME_RE.match(new_entry[field]) or new_entry[field].startswith("/")):
+            raise HTTPException(status_code=400, detail=f"{field} must start with http://, https://, or /")
     with _museums_write_lock:
         museums.append(new_entry)
         _save_museums()
