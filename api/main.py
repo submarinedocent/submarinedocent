@@ -4392,34 +4392,51 @@ def get_generated_faqs():
     return [e for e in FAQ_ALL if e.get("chunk_id", "").split("_")[0] in _draft_prefixes()]
 
 
-@app.get("/admin/faqs")
-def get_all_faqs():
-    """Return all FAQ entries for the editor tool."""
+def _faq_editor_row(e: dict) -> dict:
+    """One FAQ record as the editor sees it."""
     # video_* and related_links are included so an editor can show what a record
     # actually carries.  Without them a curator has no way to see -- let alone
     # remove -- a video attached to an answer, which is the one thing a rights
     # holder may ask for at any time.
-    return [
-        {
-            "chunk_id": e.get("chunk_id", ""),
-            "title": e.get("title", ""),
-            "text": e.get("text", ""),
-            "category": e.get("category", ""),
-            # The editor pre-selects the record's boat from this list and sends
-            # it back on every save; without it, saving cleared the tag.
-            "boat": e.get("boat", ""),
-            "display_order": e.get("display_order"),
-            "video_id": e.get("video_id", ""),
-            "video_url": e.get("video_url", ""),
-            "video_start": e.get("video_start"),
-            "video_caption": e.get("video_caption", ""),
-            "video_credit": e.get("video_credit", ""),
-            "video_credit_url": e.get("video_credit_url", ""),
-            "related_links": e.get("related_links") or [],
-            "phrasings": e.get("phrasings") or [],
-        }
-        for e in FAQ_ALL
-    ]
+    return {
+        "chunk_id": e.get("chunk_id", ""),
+        "title": e.get("title", ""),
+        "text": e.get("text", ""),
+        "category": e.get("category", ""),
+        # The editor pre-selects the record's boat from this list and sends
+        # it back on every save; without it, saving cleared the tag.
+        "boat": e.get("boat", ""),
+        "display_order": e.get("display_order"),
+        "video_id": e.get("video_id", ""),
+        "video_url": e.get("video_url", ""),
+        "video_start": e.get("video_start"),
+        "video_caption": e.get("video_caption", ""),
+        "video_credit": e.get("video_credit", ""),
+        "video_credit_url": e.get("video_credit_url", ""),
+        "related_links": e.get("related_links") or [],
+        "phrasings": e.get("phrasings") or [],
+    }
+
+
+@app.get("/admin/faqs")
+def get_all_faqs():
+    """Return all FAQ entries for the editor tool."""
+    return [_faq_editor_row(e) for e in FAQ_ALL]
+
+
+@app.get("/admin/faq/{chunk_id}")
+def get_one_faq(chunk_id: str):
+    """One FAQ record as it stands now.
+
+    The editor loads the whole list once, when the page opens.  It fetches the
+    record again here each time one is opened, because every save sends every
+    field: a tab left open since before someone else's change would otherwise
+    save the old values back over it.
+    """
+    for e in FAQ_ALL:
+        if e.get("chunk_id") == chunk_id:
+            return _faq_editor_row(e)
+    raise HTTPException(status_code=404, detail="FAQ not found")
 
 
 @app.get("/api/faq-categories")

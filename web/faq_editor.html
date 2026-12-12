@@ -994,18 +994,53 @@
     }
 
     // ── Select ──────────────────────────────────────────────────────────────────
-    function selectEntry(e) {
+    // The list is loaded once, when the page opens, and every save sends every
+    // field.  So a record is fetched again each time it is opened: a tab left
+    // open since before someone else's change would otherwise save the old
+    // values back over it.
+    let openRequest = 0;   // only the most recent click opens a record
+    function showPanelMessage(heading, detail) {
+      const ep = document.getElementById('edit-panel');
+      ep.className = 'empty';
+      ep.innerHTML = `<div class="empty-msg"><h2>${esc(heading)}</h2><p>${esc(detail)}</p></div>`;
+    }
+    async function selectEntry(e) {
       if (dirty && !confirm('You have unsaved changes. Discard them?')) return;
-      selected = e;
-      isNew = false;
       dirty = false;
-      renderList();
-      renderEdit(e.title, e.text, e.chunk_id, e.category);
+      const mine = ++openRequest;
+      let fresh;
+      try {
+        const res = await fetch(`${API}/admin/faq/${encodeURIComponent(e.chunk_id)}`);
+        if (mine !== openRequest) return;
+        if (res.status === 404) {
+          allFaqs = allFaqs.filter(x => x.chunk_id !== e.chunk_id);
+          selected = null; isNew = false;
+          applyFilter();
+          showPanelMessage(`${e.chunk_id} is no longer in the corpus`, 'Someone deleted it after this page was opened.');
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        fresh = await res.json();
+      } catch (err) {
+        if (mine !== openRequest) return;
+        selected = null; isNew = false;
+        renderList();
+        showPanelMessage(`Could not open ${e.chunk_id}`, `${err.message}. Nothing was changed. Try again in a moment.`);
+        return;
+      }
+      if (mine !== openRequest) return;
+      const i = allFaqs.findIndex(x => x.chunk_id === fresh.chunk_id);
+      if (i >= 0) allFaqs[i] = fresh;
+      selected = fresh;
+      isNew = false;
+      applyFilter();
+      renderEdit(fresh.title, fresh.text, fresh.chunk_id, fresh.category);
     }
 
     // ── New FAQ ─────────────────────────────────────────────────────────────────
     document.getElementById('btn-new').addEventListener('click', () => {
       if (dirty && !confirm('You have unsaved changes. Discard them?')) return;
+      openRequest++;   // a record still loading must not replace the new form
       selected = null;
       isNew = true;
       dirty = false;
