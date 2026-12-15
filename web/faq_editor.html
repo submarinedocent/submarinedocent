@@ -686,19 +686,43 @@
     }
 
     .status-msg {
-      font-size: 12px;
-      padding: 4px 10px;
-      border-radius: 4px;
+      font-size: 14px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid transparent;
     }
 
+    /* Same green as answer review's confirmation line. */
     .status-ok {
-      background: #1e3a2e;
+      background: rgba(63, 185, 80, 0.12);
+      border-color: rgba(63, 185, 80, 0.45);
       color: #56d364;
     }
 
     .status-err {
-      background: #3a1e1e;
+      background: rgba(248, 81, 73, 0.12);
+      border-color: rgba(248, 81, 73, 0.55);
       color: #f85149;
+    }
+
+    .status-unsaved {
+      background: rgba(210, 153, 34, 0.12);
+      border-color: rgba(210, 153, 34, 0.5);
+      color: #e3b341;
+    }
+
+    .status-saving {
+      background: #21262d;
+      border-color: #30363d;
+      color: #c9d1d9;
+    }
+
+    /* Green even under the pointer: the mouse is still on the button after the click. */
+    .btn-save.btn-saved,
+    .btn-save.btn-saved:disabled,
+    .btn-save.btn-saved:hover:not(:disabled) {
+      background: #238636;
+      opacity: 1;
     }
 
     /* ---- Loading overlay ---- */
@@ -1138,7 +1162,7 @@
           ? 'This record carries its own copy of a video\'s address and credit, from before the library link. Choosing a library video, or No video, replaces it.'
           : (v && !rightsCleared(v) ? 'This video\'s rights are not cleared in the library, so visitors will not see it until they are.' : '');
       };
-      const changed = () => { dirty = true; videoDirty = true; refresh(); };
+      const changed = () => { markEdited(); videoDirty = true; refresh(); };
       select.addEventListener('change', changed);
       start.addEventListener('input', changed);
       caption.addEventListener('input', changed);
@@ -1161,6 +1185,8 @@
 
     // ── Render editor ───────────────────────────────────────────────────────────
     function renderEdit(title, text, chunkId, category) {
+      panelVersion++;
+      clearTimeout(savedButtonTimer);
       category = category || '';
       const allCats = getCategoryNames(category);
       const catOpts = '<option value="">\u2014 Uncategorized \u2014</option>' +
@@ -1229,11 +1255,11 @@
         <button class="btn btn-save" id="btn-save">Save${chunkId ? ' changes' : ''}</button>
         <button class="btn btn-discard" id="btn-discard">Discard edits</button>
         ${chunkId ? '<button class="btn btn-delete" id="btn-delete">Delete entry</button>' : ''}
-        <span id="action-status" class="status-msg" style="display:none"></span>
+        <span id="action-status" class="status-msg" role="status" aria-live="polite" style="display:none"></span>
       </div>`;
 
-      document.getElementById('edit-title').addEventListener('input', () => { dirty = true; });
-      document.getElementById('edit-phrasings').addEventListener('input', () => { dirty = true; });
+      document.getElementById('edit-title').addEventListener('input', markEdited);
+      document.getElementById('edit-phrasings').addEventListener('input', markEdited);
       videoDirty = false;
       bindVideoField();
       document.getElementById('edit-category').addEventListener('change', e => {
@@ -1257,7 +1283,7 @@
             e.target.value = category;
           }
         }
-        dirty = true;
+        markEdited();
       });
       const editor = document.getElementById('edit-html-editor');
       const source = document.getElementById('edit-html-source');
@@ -1265,11 +1291,11 @@
       editor.innerHTML = initialHtml;
       source.value = normalizeAnswerHtml(initialHtml);
       editor.addEventListener('input', () => {
-        dirty = true;
+        markEdited();
         syncSourceFromEditor();
       });
       source.addEventListener('input', () => {
-        dirty = true;
+        markEdited();
       });
       panel.querySelectorAll('.editor-btn[data-cmd]').forEach(btn => {
         btn.addEventListener('click', () => runEditorCommand(btn));
@@ -1450,14 +1476,14 @@
       if (!focusHtmlEditor()) return;
       document.execCommand(btn.dataset.cmd, false, btn.dataset.value || null);
       syncSourceFromEditor();
-      dirty = true;
+      markEdited();
     }
 
     function applyBlockFormat(tagName) {
       if (!focusHtmlEditor()) return;
       document.execCommand('formatBlock', false, tagName);
       syncSourceFromEditor();
-      dirty = true;
+      markEdited();
     }
 
     function handleEditorAction(action) {
@@ -1471,7 +1497,7 @@
         if (!url) return;
         document.execCommand('createLink', false, url.trim());
         syncSourceFromEditor();
-        dirty = true;
+        markEdited();
         return;
       }
       if (action === 'upload') {
@@ -1514,17 +1540,52 @@
         focusHtmlEditor();
         document.execCommand('insertHTML', false, snippet);
         syncSourceFromEditor();
-        dirty = true;
+        markEdited();
         const how = (data.is_docx && data.html) ? 'Inserted content from'
           : data.is_image ? 'Inserted image' : 'Linked';
-        setActionStatus(`${how} ${data.filename || file.name}`, 'ok');
+        setActionStatus(`${how} ${data.filename || file.name}. Unsaved changes.`, 'unsaved');
       } catch (e) {
         setActionStatus(`Upload failed: ${e.message}`, 'err');
       }
     }
 
     // ── Save ────────────────────────────────────────────────────────────────────
+    // The Save button confirms on itself: "Saving…" while the request is out,
+    // then a green "Saved ✓" for three seconds, but only once the server has
+    // replied that it wrote the record.  The line beside it says "Saved at
+    // 10:42", "Unsaved changes" after any later edit, or the error in red.
+    // Typing during a save is kept: the form is never redrawn under it, and
+    // the line ends on "Unsaved changes".  A failed save leaves the form as it is.
+    let editVersion = 0;       // counts edits, so a save can tell if more came during it
+    let panelVersion = 0;      // counts records opened, so a late save cannot touch another one
+    let saving = false;
+    let savedButtonTimer = null;
+
+    function markEdited() {
+      dirty = true;
+      editVersion++;
+      if (saving) return;      // the save in progress sets the line when it ends
+      resetSaveButton();
+      setActionStatus('Unsaved changes', 'unsaved');
+    }
+    function saveLabel() { return (selected && !isNew) ? 'Save changes' : 'Save'; }
+    function resetSaveButton() {
+      clearTimeout(savedButtonTimer);
+      const b = document.getElementById('btn-save');
+      if (b) { b.textContent = saveLabel(); b.classList.remove('btn-saved'); }
+    }
+    function confirmSaveButton() {
+      const b = document.getElementById('btn-save');
+      if (!b) return;
+      b.textContent = 'Saved \u2713';
+      b.classList.add('btn-saved');
+      clearTimeout(savedButtonTimer);
+      savedButtonTimer = setTimeout(resetSaveButton, 3000);
+    }
+    const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
     async function saveEntry() {
+      if (saving) return;
       const title = document.getElementById('edit-title').value.trim();
       const text = (() => {
         if (isSourceMode()) {
@@ -1541,49 +1602,84 @@
       if (!text) { setActionStatus('Answer HTML is required.', 'err'); return; }
       const video = videoPayload();
       if (video === null) { setActionStatus('Start at: use minutes and seconds, like 1:25, or seconds, like 85.', 'err'); return; }
-      setBtns(false); setActionStatus('');
+      const startEdit = editVersion;
+      const myPanel = panelVersion;
+      const wasNew = isNew;
+      saving = true;
+      setBtns(false);
+      clearTimeout(savedButtonTimer);
+      const btn = document.getElementById('btn-save');
+      btn.classList.remove('btn-saved');
+      btn.textContent = 'Saving\u2026';
+      setActionStatus('Saving\u2026', 'saving');
+
+      let data;
       try {
-        let res;
-        if (isNew) {
-          res = await fetch(`${API}/admin/faq`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title, text, category, boat, phrasings }),
-          });
-        } else {
-          res = await fetch(`${API}/admin/faq/${encodeURIComponent(selected.chunk_id)}`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title, text, category, boat, phrasings, ...video }),
-          });
-        }
-        if (!res.ok) throw new Error((await res.json()).detail || `HTTP ${res.status}`);
-        const data = await res.json();
-        dirty = false;
-
-        // Refresh list
-        const lr = await fetch(`${API}/admin/faqs`);
-        allFaqs = await lr.json();
-
-        if (isNew) {
-          isNew = false;
-          selected = allFaqs.find(e => e.chunk_id === data.chunk_id) || { chunk_id: data.chunk_id, title, text, category };
-          applyFilter();
-          renderEdit(selected.title, selected.text, selected.chunk_id, selected.category);
-          setActionStatus(`Created ${data.chunk_id}`, 'ok');
-        } else {
-          selected.title = title; selected.text = text; selected.category = category; selected.boat = boat; selected.phrasings = phrasings;
-          const fresh = allFaqs.find(e => e.chunk_id === selected.chunk_id);
-          if (fresh) {
-            for (const f of ['video_id', 'video_url', 'video_start', 'video_caption', 'video_credit', 'video_credit_url']) selected[f] = fresh[f];
-          }
-          videoDirty = false;
-          applyFilter();
-          setActionStatus('Saved.', 'ok');
-        }
+        const res = wasNew
+          ? await fetch(`${API}/admin/faq`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ title, text, category, boat, phrasings }),
+            })
+          : await fetch(`${API}/admin/faq/${encodeURIComponent(selected.chunk_id)}`, {
+              method: 'PUT', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ title, text, category, boat, phrasings, ...video }),
+            });
+        let payload = {};
+        try { payload = await res.json(); } catch (e) { }
+        if (!res.ok) throw new Error(payload.detail || `HTTP ${res.status}`);
+        data = payload;
       } catch (e) {
-        setActionStatus(`Error: ${e.message}`, 'err');
-      } finally {
-        setBtns(true);
+        // Nothing was written: the form keeps everything typed.
+        saving = false;
+        if (myPanel === panelVersion) {
+          setBtns(true);
+          resetSaveButton();
+          // A dropped connection is a TypeError, worded differently in each browser.
+          const why = e instanceof TypeError ? 'the site could not be reached' : e.message;
+          setActionStatus(`Not saved: ${why}. Your changes are still here.`, 'err');
+        }
+        return;
       }
+
+      // The server has written the record.  Refresh the list; the form is not redrawn.
+      const savedAt = new Date();
+      let listOk = true;
+      try {
+        const lr = await fetch(`${API}/admin/faqs`);
+        if (!lr.ok) throw new Error(`HTTP ${lr.status}`);
+        allFaqs = await lr.json();
+      } catch (e) {
+        listOk = false;
+      }
+      saving = false;
+      const savedId = wasNew ? data.chunk_id : selected.chunk_id;
+      const fresh = allFaqs.find(e => e.chunk_id === savedId);
+      if (myPanel !== panelVersion) { applyFilter(); return; }   // another record is open now
+
+      const typedDuring = editVersion !== startEdit;
+      dirty = typedDuring;
+      videoDirty = videoDirty && typedDuring;
+      // selected holds what the server has, so Discard returns to the saved version.
+      selected = fresh || Object.assign({}, wasNew ? {} : selected,
+        { chunk_id: savedId, title, text, category, boat, phrasings });
+      isNew = false;
+      applyFilter();
+      if (wasNew && !typedDuring) {
+        renderEdit(selected.title, selected.text, selected.chunk_id, selected.category);
+      } else if (wasNew) {
+        // Keep the form as typed; only show the new record's ID.
+        const idEl = document.getElementById('edit-chunk-id');
+        if (idEl) idEl.textContent = savedId;
+      }
+      setBtns(true);
+      if (typedDuring) {
+        resetSaveButton();
+        setActionStatus('Unsaved changes', 'unsaved');
+        return;
+      }
+      confirmSaveButton();
+      const what = wasNew ? `Created ${savedId} at ${clock(savedAt)}` : `Saved at ${clock(savedAt)}`;
+      setActionStatus(listOk ? what : `${what}. The list did not refresh; reload the page to see it there.`, 'ok');
     }
 
     // ── Delete ──────────────────────────────────────────────────────────────────
