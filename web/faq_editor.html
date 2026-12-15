@@ -831,7 +831,7 @@
   </div>
 
   <div id="toolbar">
-    <input id="search" type="search" placeholder="Search by title or text&hellip;" autocomplete="off" />
+    <input id="search" type="search" placeholder="Search by title, text or ID&hellip;" autocomplete="off" />
 
     <button class="filter-btn active" data-prefix="all">All</button>
     <button class="filter-btn" data-prefix="faq">faq_</button>
@@ -947,17 +947,31 @@
     }
 
     // ── Filter ──────────────────────────────────────────────────────────────────
+    // A query shaped like an ID searches IDs: "faq_1372" (or "faq_137" while
+    // typing) matches IDs that start with it, and a bare number like "1372"
+    // matches the ID with that number.  Searched as text, "591" would also list
+    // every answer that happens to contain 591.  A bare number that is no
+    // record's ID, such as a year, searches the text instead.  Anything else
+    // searches the title, the answer and the ID.
+    function matchesText(e, q) {
+      return ((e.title || '') + ' ' + (e.text || '') + ' ' + (e.chunk_id || '')).toLowerCase().includes(q);
+    }
+    function matchesSearch(e, q) {
+      const id = (e.chunk_id || '').toLowerCase();
+      if (/^\d+$/.test(q)) return id.split('_').includes(q);
+      if (/^[a-z]+_[a-z0-9_]*$/.test(q)) return id.startsWith(q);
+      return matchesText(e, q);
+    }
+    function searchRecords(records, q) {
+      const hits = records.filter(e => matchesSearch(e, q));
+      if (!hits.length && /^\d+$/.test(q)) return records.filter(e => matchesText(e, q));
+      return hits;
+    }
     function applyFilter() {
       const q = searchVal.trim().toLowerCase();
-      filtered = allFaqs.filter(e => {
-        const prefix = (e.chunk_id || '').split('_')[0];
-        if (activePrefix !== 'all' && prefix !== activePrefix) return false;
-        if (q) {
-          const hay = ((e.title || '') + ' ' + (e.text || '')).toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
+      const inPrefix = allFaqs.filter(e =>
+        activePrefix === 'all' || (e.chunk_id || '').split('_')[0] === activePrefix);
+      filtered = q ? searchRecords(inPrefix, q) : inPrefix;
       renderList();
       updateStats();
     }
