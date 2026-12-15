@@ -8,7 +8,6 @@ the records in corpora/, so the test checks the code the page runs.
 """
 import json
 import os
-import re
 import subprocess
 import sys
 
@@ -25,10 +24,12 @@ def check(label, ok, detail=""):
 
 def main():
     page = open(os.path.join(REPO, "web", "faq_editor.html"), encoding="utf-8").read()
-    m = re.search(r"\n    function matchesSearch\(e, q\) \{\n.*?\n    \}\n", page, re.S)
-    if not m:
-        print("  FAIL  matchesSearch() not found in web/faq_editor.html")
+    start = page.find("\n    function matchesText(e, q) {")
+    end = page.find("\n    function applyFilter() {")
+    if start < 0 or end < start:
+        print("  FAIL  the search functions were not found in web/faq_editor.html")
         sys.exit(1)
+    code = page[start:end]
     records = []
     with open(os.path.join(REPO, "corpora", "dieselsubs_faq_corpus.jsonl"), encoding="utf-8") as fh:
         for line in fh:
@@ -36,11 +37,11 @@ def main():
                 r = json.loads(line)
                 records.append({k: r.get(k, "") for k in ("chunk_id", "title", "text")})
 
-    queries = ["faq_1372", "1372", "FAQ_1372", " 1372 ", "faq_137", "591", "faq_", "der_", "periscope"]
-    script = m.group(0) + """
+    queries = ["faq_1372", "1372", "FAQ_1372", " 1372 ", "faq_137", "591", "faq_", "der_", "periscope", "1944"]
+    script = code + """
 const records = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const out = {};
-for (const q of %s) out[q] = records.filter(e => matchesSearch(e, q.trim().toLowerCase())).map(e => e.chunk_id);
+for (const q of %s) out[q] = searchRecords(records, q.trim().toLowerCase()).map(e => e.chunk_id);
 console.log(JSON.stringify(out));
 """ % json.dumps(queries)
     run = subprocess.run(["node", "-e", script], input=json.dumps(records), capture_output=True, text=True)
@@ -63,6 +64,10 @@ console.log(JSON.stringify(out));
     check("faq_ lists every faq_ record", len(hits["faq_"]) == sum(i.startswith("faq_") for i in ids))
     check("der_ lists only der_ records", all(i.startswith("der_") for i in hits["der_"]))
     check("word search still searches titles and answers", len(hits["periscope"]) > 0)
+    want_1944 = sorted(r["chunk_id"] for r in records if "1944" in (r["title"] + " " + r["text"] + " " + r["chunk_id"]).lower())
+    check("a number that is no record's ID, like a year, searches the text",
+          "1944" not in [p for i in ids for p in i.split("_")] and want_1944 and sorted(hits["1944"]) == want_1944,
+          f"{len(hits['1944'])} vs {len(want_1944)}")
 
     print(f"\n{len(failures)} failure(s)")
     sys.exit(1 if failures else 0)
