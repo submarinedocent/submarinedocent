@@ -61,3 +61,4 @@ hide 621494f Draft rule on accept and a delete warning; editing tools, not visit
 hide 8ab3135 Seed refresh leaves drafts out; maintenance, not visitor news.
 hide 05df8be Ignore a local trash file; maintenance, not visitor news.
 hide 82ccd0c Category delete guard; editing tool, not visitor news.
+hide 3b61db5 Trash put-back for records deleted before the Trash; editing tool, not visitor news.
