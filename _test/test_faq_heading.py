@@ -43,6 +43,13 @@ def grouping_checks():
         mixed: G.group([f('faq_5', null, ''), f('faq_3', null, 'The  Rescue'), f('faq_9', null, 'the rescue'),
                         f('faq_1', null, 'Patrols'), f('faq_7', 2, 'After the war')])
                  .map(g => [g.heading, g.faqs.map(x => x.id)]),
+        ordered: G.group([f('faq_1', 30, 'the boat  herself'), f('faq_5', null, 'War Patrols'),
+                          f('faq_9', null, 'Building and naming'), f('faq_2', null, 'Typo heading'),
+                          f('faq_3', null, '')],
+                         ['Building and naming', 'War patrols', 'The boat herself'])
+                   .map(g => [g.heading, g.faqs.map(x => x.id)]),
+        unlisted: [G.isUnlisted('war  patrols', ['War patrols']), G.isUnlisted('War patrol', ['War patrols']),
+                   G.isUnlisted('Anything', []), G.isUnlisted('', ['War patrols'])],
       };
       console.log(JSON.stringify(out));
     """
@@ -61,6 +68,12 @@ def grouping_checks():
             ["The Rescue", ["faq_3", "faq_9"]], ["Other questions", ["faq_5"]]]
     check("headings differing in capitals or spacing are one; ordered by display order, "
           "then record number; unheaded last", out["mixed"] == want, json.dumps(out["mixed"]))
+    want = [["Building and naming", ["faq_9"]], ["War patrols", ["faq_5"]], ["The boat herself", ["faq_1"]],
+            ["Typo heading", ["faq_2"]], ["Other questions", ["faq_3"]]]
+    check("a boat's heading_order comes first, in its own wording; unlisted headings next; "
+          "Other questions last", out["ordered"] == want, json.dumps(out["ordered"]))
+    check("the editor's note flags only a heading missing from a non-empty list",
+          out["unlisted"] == [False, True, False, False], json.dumps(out["unlisted"]))
 
 
 def main():
@@ -124,6 +137,14 @@ def main():
     new_id = r.json().get("chunk_id")
     check("create carries the heading", r.status_code == 200 and (stored(new_id) or {}).get("heading") == "Patrols",
           f"{r.status_code} {r.text[:120]}")
+
+    boats = {b["hull"]: b for b in client.get("/api/boats").json()}
+    check("/api/boats gives Pampanito's heading order",
+          boats.get("SS-383", {}).get("heading_order") == [
+              "Building and naming", "War patrols", "Third war patrol: attacks and rescue",
+              "The crew", "After the war", "The boat herself"],
+          str(boats.get("SS-383", {}).get("heading_order")))
+    check("a boat without a list gives an empty one", boats.get("SS-224", {}).get("heading_order") == [])
 
     shutil.rmtree(root, ignore_errors=True)
     print(f"\n  {'OK' if not failures else str(len(failures)) + ' FAILED'}")

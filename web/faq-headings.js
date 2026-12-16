@@ -6,8 +6,11 @@
 //   - a heading is optional, one per record;
 //   - headings that differ only in capitals or spacing are the same heading,
 //     shown as written on the record with the lowest display order;
-//   - headings are ordered by the lowest display order among their records
-//     (record number where there is none);
+//   - a boat's heading_order (corpora/boats.jsonl, Irving 16 December 2026)
+//     puts its listed headings first, in that order and in the list's own
+//     wording;
+//   - headings not in the list follow, ordered by the lowest display order
+//     among their records (record number where there is none);
 //   - records without a heading come last, under "Other questions";
 //   - when no record has a heading the caller shows its list as before.
 (function () {
@@ -38,8 +41,15 @@
   }
 
   // Returns null when no record has a heading; otherwise a list of
-  // { heading, faqs } in display order, with "Other questions" last.
-  function group(faqs) {
+  // { heading, faqs }: the boat's listed headings in list order, then any
+  // others, then "Other questions".  order is the boat's heading_order.
+  function group(faqs, order) {
+    const rank = new Map();
+    const listed = new Map();
+    (order || []).forEach((h, i) => {
+      const key = headingKey(h);
+      if (key && !rank.has(key)) { rank.set(key, i); listed.set(key, String(h).trim().replace(/\s+/g, ' ')); }
+    });
     const list = (faqs || []).slice().sort(byDisplayOrder);
     if (!list.some(f => headingKey(f.heading))) return null;
     const groups = new Map();
@@ -49,7 +59,8 @@
       if (!key) { other.push(f); return; }
       if (!groups.has(key)) {
         groups.set(key, {
-          heading: String(f.heading).trim().replace(/\s+/g, ' '),
+          heading: listed.get(key) || String(f.heading).trim().replace(/\s+/g, ' '),
+          key,
           first: f,
           faqs: [],
         });
@@ -57,11 +68,23 @@
       groups.get(key).faqs.push(f);
     });
     const out = Array.from(groups.values())
-      .sort((a, b) => byDisplayOrder(a.first, b.first))
+      .sort((a, b) => {
+        const ar = rank.has(a.key) ? rank.get(a.key) : Infinity;
+        const br = rank.has(b.key) ? rank.get(b.key) : Infinity;
+        if (ar !== br) return ar < br ? -1 : 1;
+        return byDisplayOrder(a.first, b.first);
+      })
       .map(g => ({ heading: g.heading, faqs: g.faqs }));
     if (other.length) out.push({ heading: OTHER, faqs: other });
     return out;
   }
 
-  window.FaqHeadings = { group, headingKey, OTHER };
+  // True when a heading would start a group the boat's list does not name
+  // (a typo, usually).  A boat with no list has nothing to check against.
+  function isUnlisted(heading, order) {
+    const key = headingKey(heading);
+    return Boolean(key && (order || []).length && !(order || []).some(h => headingKey(h) === key));
+  }
+
+  window.FaqHeadings = { group, headingKey, isUnlisted, OTHER };
 })();

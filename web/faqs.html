@@ -2653,7 +2653,8 @@
       // never mistaken for that category's section.
       let byHeading = false;
       if (activeBoat) {
-        const headed = FaqHeadings.group(groups.flatMap(g => g.faqs));
+        const headed = FaqHeadings.group(groups.flatMap(g => g.faqs),
+          (boatInfo.get(activeBoat) || {}).heading_order);
         if (headed) {
           byHeading = true;
           groups = headed.map(h => ({ category: h.heading, key: 'heading:' + FaqHeadings.headingKey(h.heading), faqs: h.faqs }));

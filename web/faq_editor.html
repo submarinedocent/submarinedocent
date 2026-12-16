@@ -7,6 +7,7 @@
   <title>FAQ Editor — SubmarineDocent</title>
   <link rel="icon" type="image/svg+xml" href="/web/favicon.svg">
   <script src="/web/recording-mode.js"></script>
+  <script src="/web/faq-headings.js"></script>
   <style>
     *,
     *::before,
@@ -1239,9 +1240,10 @@
       </div>
       <div>
         <div class="field-label">Heading</div>
-        <div class="field-help">Optional. Groups the record under this heading on its boat's museum page and on the FAQ page's boat view, such as "The rescue" or "Patrols". Pick one the boat already uses to keep the groups together. Records with no heading are listed last, under "Other questions".</div>
-        <input id="edit-heading" type="text" maxlength="80" list="edit-heading-list" autocomplete="off" value="${esc(heading)}" placeholder="e.g. The rescue">
+        <div class="field-help">Optional. Groups the record under this heading on its boat's museum page and on the FAQ page's boat view, such as "War patrols" or "The crew". Pick one from the boat's list to keep the groups together. Records with no heading are listed last, under "Other questions".</div>
+        <input id="edit-heading" type="text" maxlength="80" list="edit-heading-list" autocomplete="off" value="${esc(heading)}" placeholder="e.g. War patrols">
         <datalist id="edit-heading-list"></datalist>
+        <div id="edit-heading-note" class="field-help" role="status" style="display:none;color:#d29922"></div>
       </div>
       <div>
         <div class="field-label">Other wordings of this question</div>
@@ -1283,7 +1285,10 @@
 
       document.getElementById('edit-title').addEventListener('input', markEdited);
       document.getElementById('edit-phrasings').addEventListener('input', markEdited);
-      document.getElementById('edit-heading').addEventListener('input', markEdited);
+      document.getElementById('edit-heading').addEventListener('input', () => {
+        markEdited();
+        showHeadingNote();
+      });
       // Changing the boat is an edit too, and changes which headings are offered.
       document.getElementById('edit-boat').addEventListener('change', () => {
         markEdited();
@@ -1593,20 +1598,51 @@
 
     // The headings the selected boat's records already use, one per heading
     // however it is capitalised or spaced, as the pages group them.
+    function boatHeadingOrder(boat) {
+      return ((boatOptions.find(b => b.hull === boat) || {}).heading_order) || [];
+    }
+
+    // A heading the boat's list (corpora/boats.jsonl) does not name starts a
+    // group of its own, usually by a typo, so say so under the field.
+    function showHeadingNote() {
+      const note = document.getElementById('edit-heading-note');
+      const input = document.getElementById('edit-heading');
+      const boatEl = document.getElementById('edit-boat');
+      if (!note || !input || !boatEl) return;
+      const order = boatHeadingOrder(boatEl.value);
+      if (FaqHeadings.isUnlisted(input.value, order)) {
+        note.textContent = `Not one of this boat's headings (${order.join(', ')}). `
+          + 'Saved as typed, it shows as a separate group.';
+        note.style.display = '';
+      } else {
+        note.textContent = '';
+        note.style.display = 'none';
+      }
+    }
+
     function fillHeadingSuggestions() {
       const list = document.getElementById('edit-heading-list');
       const boatEl = document.getElementById('edit-boat');
       if (!list || !boatEl) return;
       const boat = boatEl.value;
       const seen = new Map();
+      // The boat's listed headings first, in their order; then any others its
+      // records already use.
+      boatHeadingOrder(boat).forEach(h => {
+        const t = String(h).trim().replace(/\s+/g, ' ');
+        if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+      });
+      const listedCount = seen.size;
       if (boat) {
         (allFaqs || []).forEach(f => {
           const h = String(f.heading || '').trim().replace(/\s+/g, ' ');
           if (f.boat === boat && h && !seen.has(h.toLowerCase())) seen.set(h.toLowerCase(), h);
         });
       }
-      list.innerHTML = Array.from(seen.values()).sort((a, b) => a.localeCompare(b))
-        .map(h => `<option value="${esc(h)}"></option>`).join('');
+      const all = Array.from(seen.values());
+      const ordered = all.slice(0, listedCount).concat(all.slice(listedCount).sort((a, b) => a.localeCompare(b)));
+      list.innerHTML = ordered.map(h => `<option value="${esc(h)}"></option>`).join('');
+      showHeadingNote();
     }
 
     function markEdited() {

@@ -1528,8 +1528,9 @@
     // Same accordion as faqs.html, so a visitor can read every entry without
     // asking anything.
     // Grouped under the records' headings when any record has one, by the
-    // same rules as the FAQ page's ?boat= view (web/faq-headings.js).
-    function museumFaqListHtml(faqs) {
+    // same rules as the FAQ page's ?boat= view (web/faq-headings.js), in the
+    // boat's heading_order.
+    function museumFaqListHtml(faqs, headingOrder) {
       if (!faqs.length) return '';
       const item = f => `
           <div class="faq-item" data-faq="${esc(f.id)}">
@@ -1539,7 +1540,7 @@
             </div>
             <div class="faq-answer">${f.answer || ''}${faqVideoHtml(f.video)}</div>
           </div>`;
-      const grouped = FaqHeadings.group(faqs);
+      const grouped = FaqHeadings.group(faqs, headingOrder);
       const body = grouped
         ? grouped.map(g => `<h4 class="faq-heading">${esc(g.heading)}</h4>${g.faqs.map(item).join('')}`).join('')
         : faqs.map(item).join('');
@@ -1552,6 +1553,21 @@
     function museumHull(m) {
       const match = String((m && m.designation) || '').match(/^\s*([A-Z]{2,4}-\d+)/);
       return match ? match[1] : '';
+    }
+
+    // A boat's heading order, from /api/boats (corpora/boats.jsonl).  Fetched
+    // once; a failure costs the order, never the list.
+    let boatsByHull = null;
+    async function headingOrderFor(hull) {
+      if (!hull) return [];
+      if (!boatsByHull) {
+        boatsByHull = new Map();
+        try {
+          const res = await fetch('/api/boats');
+          if (res.ok) (await res.json()).forEach(b => boatsByHull.set(b.hull, b));
+        } catch (err) { /* keep the empty map */ }
+      }
+      return (boatsByHull.get(hull) || {}).heading_order || [];
     }
 
     async function fetchFaqs(query) {
@@ -1837,6 +1853,7 @@
         faqs = [];
       }
       const askHtml = (faqs.length && askable) ? museumAskHtml(m.id, faqs) : '';
+      const headingOrder = await headingOrderFor(museumHull(m));
 
       if (hasMuseumProfile(m)) {
         // The new sections sit above the boat's existing blocks, which are
@@ -1856,7 +1873,7 @@
               <div id="questions">${askHtml}</div>
               ${renderMuseumArticles(m.id)}
               ${pages.length ? renderTopPages(pages, m.id) : ''}
-              ${museumFaqListHtml(faqs)}
+              ${museumFaqListHtml(faqs, headingOrder)}
               <div id="tours">${videosHtml}</div>
             </div>
           </div>`;
@@ -1888,7 +1905,7 @@
             ${pages.length
               ? renderTopPages(pages, m.id)
               : '<p style="color:#8b949e">No pages yet for this boat.</p>'}
-            ${museumFaqListHtml(faqs)}
+            ${museumFaqListHtml(faqs, headingOrder)}
             ${museumVideosHtml(videos)}
           </div>
         </div>`;
