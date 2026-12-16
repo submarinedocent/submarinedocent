@@ -904,6 +904,7 @@
     <button class="filter-btn" data-prefix="pam">pam_</button>
     <button class="filter-btn" data-prefix="fix">fix_</button>
     <button class="filter-btn" data-prefix="draft" id="filter-drafts">Drafts</button>
+    <button class="filter-btn" data-prefix="trash" id="filter-trash">Trash</button>
 
     <button id="btn-new">+ New FAQ</button>
 
@@ -1015,6 +1016,7 @@
           setFaqCategories(DEFAULT_CATEGORIES);
         }
         applyFilter();
+        loadTrash();
         document.getElementById('loading').classList.add('hidden');
         // ?id=faq_123 opens that record: other admin pages link to one FAQ this way.
         const wanted = new URLSearchParams(location.search).get('id');
@@ -1047,6 +1049,7 @@
       return hits;
     }
     function applyFilter() {
+      if (activePrefix === 'trash') { renderTrashList(); return; }
       const q = searchVal.trim().toLowerCase();
       const inPrefix = allFaqs.filter(e =>
         activePrefix === 'all'
@@ -1850,10 +1853,92 @@
       setActionStatus(listOk ? what : `${what}. The list did not refresh; reload the page to see it there.`, 'ok');
     }
 
+    // ── Trash ───────────────────────────────────────────────────────────────────
+    // Deleted records wait 30 days in the trash with their IDs (/admin/faq-trash).
+    let trash = [];
+    async function loadTrash() {
+      try {
+        const res = await fetch(`${API}/admin/faq-trash`);
+        if (res.ok) trash = await res.json();
+      } catch (e) { /* the list keeps its last contents */ }
+      const btn = document.getElementById('filter-trash');
+      if (btn) btn.textContent = `Trash (${trash.length})`;
+      if (activePrefix === 'trash') renderTrashList();
+    }
+
+    function renderTrashList() {
+      const panel = document.getElementById('list-panel');
+      const q = searchVal.trim().toLowerCase();
+      const rows = trash.filter(t => !q || ((t.title || '') + ' ' + t.chunk_id).toLowerCase().includes(q));
+      document.getElementById('stats').textContent = `${rows.length} in the Trash \u00b7 kept 30 days`;
+      panel.innerHTML = rows.length ? '' : '<div style="padding:16px;color:#8b949e;font-size:13px">The Trash is empty.</div>';
+      rows.forEach(t => {
+        const div = document.createElement('div');
+        div.className = 'entry-item';
+        div.innerHTML = `
+        <span class="prefix-badge badge-draft">trash</span>
+        <div>
+          <div class="entry-title">${esc(t.title || t.chunk_id)}</div>
+          <div class="entry-id">${esc(t.chunk_id)} \u00b7 ${t.days_left} day${t.days_left === 1 ? '' : 's'} left</div>
+        </div>`;
+        div.addEventListener('click', () => showTrashed(t));
+        panel.appendChild(div);
+      });
+    }
+
+    function showTrashed(t) {
+      if (dirty && !confirm('You have unsaved changes. Discard them?')) return;
+      selected = null; isNew = false; dirty = false; panelVersion++;
+      const ep = document.getElementById('edit-panel');
+      ep.className = '';
+      const when = t.deleted_at ? new Date(t.deleted_at).toLocaleString() : 'unknown';
+      ep.innerHTML = `
+      <div id="edit-header">
+        <span class="prefix-badge badge-draft">trash</span>
+        <span id="edit-chunk-id">${esc(t.chunk_id)}</span>
+      </div>
+      <div><div class="field-label">Title / Question</div><div style="font-size:15px">${esc(t.title)}</div></div>
+      <div class="field-help">Deleted ${esc(when)}. ${t.days_left} day${t.days_left === 1 ? '' : 's'} left in the Trash.
+        Category: ${esc(t.category || 'none')}. Boat: ${esc(t.boat || 'none')}.</div>
+      <div><div class="field-label">Answer</div>
+        <div class="trash-preview" style="border:1px solid #30363d;border-radius:6px;padding:10px 14px;max-height:340px;overflow:auto">${t.text || ''}</div></div>
+      <div class="action-bar">
+        <button class="btn btn-save" id="btn-restore"${t.id_in_use ? ' disabled' : ''}>Restore as ${esc(t.chunk_id)}</button>
+        <span id="action-status" class="status-msg" role="status" aria-live="polite" style="display:none"></span>
+      </div>
+      ${t.id_in_use ? `<div class="field-help" style="color:#d29922">${esc(t.chunk_id)} is in use by another record, so it cannot be restored.</div>` : ''}`;
+      const btn = document.getElementById('btn-restore');
+      if (btn) btn.addEventListener('click', () => restoreTrashed(t));
+    }
+
+    async function restoreTrashed(t) {
+      const btn = document.getElementById('btn-restore');
+      btn.disabled = true;
+      setActionStatus('Restoring\u2026', 'saving');
+      try {
+        const res = await fetch(`${API}/admin/faq-trash/${encodeURIComponent(t.chunk_id)}/restore`, { method: 'POST' });
+        let payload = {};
+        try { payload = await res.json(); } catch (e) { }
+        if (!res.ok) throw new Error(payload.detail || `HTTP ${res.status}`);
+        const lr = await fetch(`${API}/admin/faqs`);
+        if (lr.ok) allFaqs = await lr.json();
+        await loadTrash();
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.prefix === 'all'));
+        activePrefix = 'all';
+        applyFilter();
+        const back = allFaqs.find(e => e.chunk_id === t.chunk_id);
+        if (back) selectEntry(back);
+      } catch (e) {
+        btn.disabled = false;
+        const why = e instanceof TypeError ? 'the site could not be reached' : e.message;
+        setActionStatus(`Not restored: ${why}`, 'err');
+      }
+    }
+
     // ── Delete ──────────────────────────────────────────────────────────────────
     async function deleteEntry() {
       if (!selected) return;
-      if (!confirm(`Permanently delete "${selected.title || selected.chunk_id}"?\n\nThis cannot be undone.`)) return;
+      if (!confirm(`Delete "${selected.title || selected.chunk_id}"?\n\nIt moves to the Trash, where it can be restored with the same ID for 30 days.`)) return;
       setBtns(false); setActionStatus('');
       try {
         const res = await fetch(`${API}/admin/faq/${encodeURIComponent(selected.chunk_id)}`, { method: 'DELETE' });
@@ -1863,7 +1948,8 @@
         applyFilter();
         const ep = document.getElementById('edit-panel');
         ep.className = 'empty';
-        ep.innerHTML = '<div class="empty-msg"><h2>Entry deleted</h2><p>Select another entry or create a new one.</p></div>';
+        ep.innerHTML = '<div class="empty-msg"><h2>Moved to the Trash</h2><p>It can be restored from Trash for 30 days.</p></div>';
+        loadTrash();
       } catch (e) {
         setActionStatus(`Error: ${e.message}`, 'err');
         setBtns(true);
