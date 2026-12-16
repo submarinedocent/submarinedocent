@@ -54,3 +54,4 @@ hide 3db47e3  Icons on the FAQ category cards; a look, not visitor news.
 say 0ae5f45 A short film by Anthropic features this site. Watch it on the About page.
 say 2b3e93f USS Pampanito's page in Museums now lists every question and answer about her.
 hide bc51c80 Heading order for a boat's questions; shows only once headings are set, not separate news.
+hide 8b36862 FAQ editor drafts; an editing tool, not visitor news.

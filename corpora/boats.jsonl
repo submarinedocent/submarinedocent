@@ -48,7 +48,7 @@
 {"hull": "SS-237", "name": "USS Trigger"}
 {"hull": "SS-238", "name": "USS Wahoo"}
 {"hull": "SS-244", "name": "USS Cavalla", "description": "Gato-class Fleet Submarine"}
-{"hull": "SS-245", "name": "USS Cobia", "description": "Gato-class Fleet Submarine"}
+{"hull": "SS-245", "name": "USS Cobia", "description": "Gato-class Fleet Submarine", "under_museum_review": true}
 {"hull": "SS-246", "name": "USS Croaker", "description": "Gato-class Fleet Submarine"}
 {"hull": "SS-248", "name": "USS Dorado"}
 {"hull": "SS-250", "name": "USS Flier"}
@@ -60,7 +60,7 @@
 {"hull": "SS-278", "name": "USS Scorpion"}
 {"hull": "SS-279", "name": "USS Snook"}
 {"hull": "SS-284", "name": "USS Tullibee"}
-{"hull": "SS-287", "name": "USS Bowfin", "description": "Balao-class Fleet Submarine"}
+{"hull": "SS-287", "name": "USS Bowfin", "description": "Balao-class Fleet Submarine", "under_museum_review": true}
 {"hull": "SS-289", "name": "USS Capelin"}
 {"hull": "SS-290", "name": "USS Cisco"}
 {"hull": "SS-294", "name": "USS Escolar"}
