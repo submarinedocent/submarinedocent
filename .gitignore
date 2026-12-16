@@ -103,3 +103,7 @@ docs/internal/
 
 # Spoken-answer audio the server generates and caches; regenerable, and large.
 corpora/tts_cache/
+
+# FAQ Trash: deleted records, beside the FAQ corpus (corpora/ when run locally
+# without CONTENT_ROOT). Never public.
+/corpora/faq_trash.jsonl
