@@ -4385,6 +4385,27 @@ def _validate_faq_write(body: Dict[str, Any]) -> None:
                 detail=f"boat must be a hull number in corpora/boats.jsonl, e.g. SS-383. Got {boat!r}.",
             )
 
+    if "heading" in body:
+        raw = body.get("heading")
+        if raw is not None and not isinstance(raw, str):
+            raise HTTPException(status_code=400, detail="heading must be text.")
+        if len(_heading_for_storage(raw)) > FAQ_HEADING_MAX:
+            raise HTTPException(
+                status_code=400,
+                detail=f"heading must be {FAQ_HEADING_MAX} characters or fewer.",
+            )
+
+
+# A record's heading groups it on its boat's pages (museum page and the
+# FAQ page's ?boat= view).  Optional, one per record; display only, so
+# retrieval never reads it.  Spacing is tidied on write; capitals are kept as
+# typed, and the pages treat headings differing only in capitals as one.
+FAQ_HEADING_MAX = 80
+
+
+def _heading_for_storage(value: Any) -> str:
+    return " ".join(str(value or "").split())
+
 
 @app.get("/admin/generated-faqs")
 def get_generated_faqs():
@@ -4406,6 +4427,9 @@ def _faq_editor_row(e: dict) -> dict:
         # The editor pre-selects the record's boat from this list and sends
         # it back on every save; without it, saving cleared the tag.
         "boat": e.get("boat", ""),
+        # Sent back on every save like boat, so an editor that shows it never
+        # clears it by accident.
+        "heading": e.get("heading", ""),
         "display_order": e.get("display_order"),
         "video_id": e.get("video_id", ""),
         "video_url": e.get("video_url", ""),
@@ -5127,6 +5151,7 @@ def public_faqs(museum_id: str = "", boat: str = ""):
                 "museum_id": str(e.get("museum_id") or "").strip(),
                 "boat": str(e.get("boat") or "").strip(),
                 "boat_name": _boat_display_name(e.get("boat")),
+                "heading": str(e.get("heading") or "").strip(),
             }
         )
     for cat, faqs in groups.items():
@@ -5923,6 +5948,9 @@ def _create_faq_entry(body: Dict[str, Any]) -> Dict[str, Any]:
             value = str(body.get(field) or "").strip()
             if value:
                 new_entry[field] = value
+        heading = _heading_for_storage(body.get("heading"))
+        if heading:
+            new_entry["heading"] = heading
         phrasings = _phrasings_for_storage(body.get("phrasings"))
         if phrasings:
             new_entry["phrasings"] = phrasings
@@ -5980,6 +6008,13 @@ def _update_faq_entry(chunk_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
             else:
                 entry.pop("boat", None)
             entry.pop("pampanito_specific", None)
+        # Same contract as boat: only touched when sent; empty removes it.
+        if "heading" in body:
+            heading = _heading_for_storage(body.get("heading"))
+            if heading:
+                entry["heading"] = heading
+            else:
+                entry.pop("heading", None)
         # Only touched when the caller sends the key, so an ordinary title/text
         # save from the editor can't silently drop a record's links.  Stored
         # through the same validator that serves them, so an unsafe URL is
