@@ -6226,6 +6226,11 @@ async def accept_faq(chunk_id: str, request: Request):
             entry["accepted_by"] = accepted_by
         entry["display_citation"] = _faq_display_citation(entry.get("title", new_id))
         entry.pop("type", None)  # pam_ entries carry a spurious "type" key
+        # Accepting makes a new faq_ record, so it follows the rule for new
+        # records: one for a boat or category under museum review stays a
+        # draft until someone publishes it.
+        if _under_museum_review(entry.get("boat"), entry.get("category") or ""):
+            entry["draft"] = True
         _save_faq_corpus()
     return {"status": "accepted", "old_id": old_id, "new_id": new_id}
 

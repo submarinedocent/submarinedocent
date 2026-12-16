@@ -122,6 +122,22 @@ def main():
     r = client.put(f"/admin/faq/{plain_id}", json={"draft": True}, headers=auth)
     check("ticking takes a public record off the site", plain_id not in public_ids())
 
+    # Accepting a der_ draft makes a new faq_ record: the review rule applies.
+    for boat, want_draft in (("SS-245", True), ("", False)):
+        der_id = f"der_trashtest_{boat or 'none'}"
+        # Tagged after it was made, as an older draft or one retagged later would be:
+        # create alone would already have marked it.
+        client.post("/admin/faq", json={"chunk_id": der_id, "title": f"Accept test {boat or 'none'}",
+                                        "text": "<p>Test only.</p>"}, headers=auth)
+        if boat:
+            client.put(f"/admin/faq/{der_id}", json={"boat": boat}, headers=auth)
+        new_id = client.post(f"/admin/faq/{der_id}/accept", json={}, headers=auth).json().get("new_id")
+        rec = stored(new_id) or {}
+        label = ("an accepted draft about a boat under review stays a draft" if want_draft
+                 else "an ordinary accepted draft is public")
+        check(label, bool(new_id) and (rec.get("draft") is True) == want_draft
+              and (new_id in public_ids()) != want_draft, f"{new_id} {rec.get('draft')}")
+
     shutil.rmtree(root, ignore_errors=True)
     print(f"\n  {'OK' if not failures else str(len(failures)) + ' FAILED'}")
     return 1 if failures else 0
