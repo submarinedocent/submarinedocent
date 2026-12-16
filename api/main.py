@@ -4610,21 +4610,22 @@ async def delete_faq_category(request: Request):
     if not title:
         raise HTTPException(status_code=400, detail="Category title is required")
 
+    # Only an empty category can be deleted (Irving, 16 December 2026).
+    # Deleting one used to blank the category on every record in it, which no
+    # Trash can undo; now its records have to be moved first.  Drafts count.
+    in_use = sum(1 for entry in FAQ_ALL if (entry.get("category") or "").strip() == title)
+    if in_use:
+        raise HTTPException(
+            status_code=409,
+            detail=(f"“{title}” still has {in_use} record{'s' if in_use != 1 else ''}. "
+                    "Move them to another category first; only an empty category can be deleted."),
+        )
+
     original_len = len(CATEGORIES)
     CATEGORIES[:] = [entry for entry in CATEGORIES if (entry.get("title") or entry.get("name") or "").strip() != title]
-    found = len(CATEGORIES) < original_len
-
-    updated_any_faq = False
-    for entry in FAQ_ALL:
-        if (entry.get("category") or "").strip() == title:
-            entry["category"] = ""
-            updated_any_faq = True
-
-    if not found and not updated_any_faq:
+    if len(CATEGORIES) == original_len:
         raise HTTPException(status_code=404, detail="Category not found")
 
-    if updated_any_faq:
-        _save_faq_corpus()
     _normalize_category_sort_orders()
     return _get_category_records()
 

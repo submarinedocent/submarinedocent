@@ -107,6 +107,9 @@ jobs:
       - name: FAQ trash test
         run: python3 _test/test_faq_trash.py
 
+      - name: Category delete refuses a category with records
+        run: python3 _test/test_category_delete.py
+
       - name: FAQ editor opens the record as it stands now
         run: python3 _test/test_faq_editor_fresh_record.py
 
