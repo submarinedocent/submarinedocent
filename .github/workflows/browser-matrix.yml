@@ -4,6 +4,7 @@ name: Lost Boats editor in each browser
 # Chromium and Firefox on Windows, where the site's editor works.  A real operating-system
 # file drag is not covered: Playwright cannot make one, so a person checks it.
 # Also: a museum page offers its FAQs' videos, at a phone and a desktop width.
+# Also: the FAQ editor's Save button confirms a save only after the server replies.
 on:
   push:
   pull_request:
@@ -50,3 +51,6 @@ jobs:
 
       - name: Museum page offers its FAQs' videos
         run: python _test/browser/museum_faq_video.py --browser ${{ matrix.browser }}
+
+      - name: FAQ editor Save confirms only a real save
+        run: python _test/browser/faq_editor_save.py --browser ${{ matrix.browser }}
