@@ -58,3 +58,4 @@ hide 8b36862 FAQ editor drafts; an editing tool, not visitor news.
 hide a282a16 FAQ editor Trash; an editing tool, not visitor news.
 hide ac59219 Removes an unused admin import route; not visitor news.
 hide 621494f Draft rule on accept and a delete warning; editing tools, not visitor news.
+hide 8ab3135 Seed refresh leaves drafts out; maintenance, not visitor news.
