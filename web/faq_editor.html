@@ -331,6 +331,12 @@
       color: #ff9b8f;
     }
 
+    .last-changed {
+      margin-left: 12px;
+      color: #8b949e;
+      font-size: 12px;
+    }
+
     .draft-label {
       display: inline-block;
       margin-left: 10px;
@@ -1247,6 +1253,24 @@
     }
 
     // ── Render editor ───────────────────────────────────────────────────────────
+    // "Dwight", "Irving"; the old shared login and the tools login say so.
+    function accountName(account) {
+      if (!account) return '';
+      if (account === 'shared') return 'the shared login';
+      if (account === 'tools') return 'the tools login';
+      return account.charAt(0).toUpperCase() + account.slice(1);
+    }
+
+    // "Last changed by Dwight, 16 Dec, 10:26 pm", in the reader's own time zone.
+    function changedByLine(account, at) {
+      if (!account) return '';
+      const d = at ? new Date(at) : null;
+      if (!d || isNaN(d)) return `Last changed by ${accountName(account)}`;
+      const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+      return `Last changed by ${accountName(account)}, ${day}, ${time}`;
+    }
+
     function renderEdit(title, text, chunkId, category) {
       panelVersion++;
       clearTimeout(savedButtonTimer);
@@ -1259,6 +1283,8 @@
       const phrasings = ((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.phrasings : null) || [];
       const heading = ((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.heading : '') || '';
       const draft = Boolean((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.draft : false);
+      const lastChanged = (typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId)
+        ? changedByLine(selected.updated_by, selected.updated_at) : '';
       const boatKnown = boatOptions.some(b => b.hull === boat);
       const boatOpts = '<option value="">Not about one boat</option>' +
         (boat && !boatKnown ? `<option value="${esc(boat)}" selected>${esc(boat)}</option>` : '') +
@@ -1272,6 +1298,7 @@
         <span class="prefix-badge ${badgeClass}">${esc(prefix)}</span>
         <span id="edit-chunk-id">${chunkId ? esc(chunkId) : 'new faq_\u2026'}</span>
         <span id="draft-label" class="draft-label" style="display:none">Draft, not public</span>
+        ${lastChanged ? `<span id="last-changed" class="last-changed">${esc(lastChanged)}</span>` : ''}
       </div>
       <div>
         <div class="field-label">Title / Question</div>
@@ -1898,7 +1925,7 @@
         <span id="edit-chunk-id">${esc(t.chunk_id)}</span>
       </div>
       <div><div class="field-label">Title / Question</div><div style="font-size:15px">${esc(t.title)}</div></div>
-      <div class="field-help">Deleted ${esc(when)}. ${t.days_left} day${t.days_left === 1 ? '' : 's'} left in the Trash.
+      <div class="field-help">Deleted ${esc(when)}${t.deleted_by ? ' by ' + esc(accountName(t.deleted_by)) : ''}. ${t.days_left} day${t.days_left === 1 ? '' : 's'} left in the Trash.
         Category: ${esc(t.category || 'none')}. Boat: ${esc(t.boat || 'none')}.</div>
       <div><div class="field-label">Answer</div>
         <div class="trash-preview" style="border:1px solid #30363d;border-radius:6px;padding:10px 14px;max-height:340px;overflow:auto">${t.text || ''}</div></div>

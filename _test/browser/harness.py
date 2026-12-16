@@ -33,7 +33,11 @@ UPLOAD_SOURCE = os.path.join(REPO, "web", "images", "extracted", "A-7_SS-8_boat.
 PORTRAIT = os.path.join(REPO, "web", "images", "extracted", "Argonaut_SS-166_captain.jpg")
 # The name an upload into O-9's boat slot is written under.
 O9_BOAT_UPLOAD = "USS_O_9_SS_70_boat.jpg"
-USER = PASSWORD = "t"
+# SUBDOCENT_BROWSER_ACCOUNTS=1 signs in with a named account from
+# ADMIN_ACCOUNTS and no shared pair at all, as production will once the shared
+# login is retired; it proves an editor's own login can do everything.
+ACCOUNTS_MODE = os.environ.get("SUBDOCENT_BROWSER_ACCOUNTS", "").strip() == "1"
+USER, PASSWORD = ("dwight", "browser-test-password") if ACCOUNTS_MODE else ("t", "t")
 _AUTH = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
 # Long enough for a save to round-trip and the editor to redraw.
 SETTLE = 1.2
@@ -57,8 +61,14 @@ class Harness:
 
     # -- server -----------------------------------------------------------
     def start(self):
-        env = {**os.environ, "SUBDOCENT_DATA_DIR": self.disk, "CONTENT_ROOT": "corpora",
-               "ADMIN_USERNAME": USER, "ADMIN_PASSWORD": PASSWORD,
+        if ACCOUNTS_MODE:
+            sys.path.insert(0, os.path.join(REPO, "api"))
+            from admin_accounts import MIN_ITERATIONS, hash_password
+            login = {"ADMIN_ACCOUNTS": json.dumps({USER: hash_password(PASSWORD, iterations=MIN_ITERATIONS)}),
+                     "ADMIN_USERNAME": "", "ADMIN_PASSWORD": ""}
+        else:
+            login = {"ADMIN_USERNAME": USER, "ADMIN_PASSWORD": PASSWORD, "ADMIN_ACCOUNTS": ""}
+        env = {**os.environ, "SUBDOCENT_DATA_DIR": self.disk, "CONTENT_ROOT": "corpora", **login,
                "RESEND_API_KEY": "", "MAIL_FROM": "", "HISTORIAN_EMAIL": "",
                # The app prints emoji at startup; on Windows, output sent to a
                # file is cp1252 unless Python runs in UTF-8 mode.

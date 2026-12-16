@@ -74,8 +74,8 @@ def main():
     in_trash = next((e for e in trash_file() if e["chunk_id"] == cid), None)
     check("delete moves the record to the trash", r.status_code == 200 and stored(cid) is None and in_trash,
           r.text[:120])
-    check("the trash keeps every field, with the deletion time added",
-          in_trash and {k: v for k, v in in_trash.items() if k != "deleted_at"} == original
+    check("the trash keeps every field, with the deletion time (and who deleted it) added",
+          in_trash and {k: v for k, v in in_trash.items() if k not in ("deleted_at", "deleted_by")} == original
           and in_trash.get("deleted_at"))
     check("a trashed record is off the public list", cid not in public_ids())
     body = {"question_text": target["title"], "compartment_id": "", "playhead_time_ms": 0, "faq_id": cid}

@@ -54,3 +54,12 @@ jobs:
 
       - name: FAQ editor Save confirms only a real save
         run: python _test/browser/faq_editor_save.py --browser ${{ matrix.browser }}
+
+      # The same editors, signed in with a named account and no shared login,
+      # as production will be once the shared login is retired.
+      - name: Lost Boats and FAQ editors with a named login
+        env:
+          SUBDOCENT_BROWSER_ACCOUNTS: "1"
+        run: |
+          python _test/browser/run.py --browser ${{ matrix.browser }}
+          python _test/browser/faq_editor_save.py --browser ${{ matrix.browser }}

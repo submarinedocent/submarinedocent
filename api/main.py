@@ -176,6 +176,21 @@ ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip()
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "").strip()
 MUSEUM_ADMIN_USERNAME = os.getenv("MUSEUM_ADMIN_USERNAME", "").strip()
 MUSEUM_ADMIN_PASSWORD = os.getenv("MUSEUM_ADMIN_PASSWORD", "").strip()
+# Named accounts (separate logins, 16 December 2026): ADMIN_ACCOUNTS holds
+# hashed passwords; see api/admin_accounts.py.  The shared pair above still
+# works while it is set, and signs in as the account "shared".
+try:
+    from api.admin_accounts import AccountChecker, parse_accounts
+except ImportError:  # run from inside api/
+    from admin_accounts import AccountChecker, parse_accounts
+_admin_accounts_parsed, _admin_account_warnings = parse_accounts(os.getenv("ADMIN_ACCOUNTS", ""))
+if "shared" in _admin_accounts_parsed:
+    _admin_accounts_parsed.pop("shared")
+    _admin_account_warnings.append("ADMIN_ACCOUNTS: 'shared' is reserved for the old shared login; skipped")
+for _warning in _admin_account_warnings:
+    print(f"⚠️  {_warning}")
+ADMIN_ACCOUNTS = AccountChecker(_admin_accounts_parsed)
+SHARED_ACCOUNT = "shared"
 PREVIEW_USERNAME = os.getenv("PREVIEW_USERNAME", "").strip()
 PREVIEW_PASSWORD = os.getenv("PREVIEW_PASSWORD", "").strip()
 ADMIN_PAGE_PATHS = {
@@ -341,17 +356,39 @@ def _too_many_attempts(realm: str, retry_after: int) -> PlainTextResponse:
     )
 
 
-def _check_basic_auth(request: Request, username: str, password: str) -> bool:
+def _basic_credentials(request: Request) -> Optional[Tuple[str, str]]:
     header = request.headers.get("authorization", "")
     if not header.startswith("Basic "):
-        return False
+        return None
     try:
         raw_value = header.split(" ", 1)[1]
         decoded = base64.b64decode(raw_value).decode("utf-8")
         provided_user, provided_password = decoded.split(":", 1)
     except Exception:
+        return None
+    return provided_user, provided_password
+
+
+def _check_basic_auth(request: Request, username: str, password: str) -> bool:
+    creds = _basic_credentials(request)
+    if creds is None:
         return False
+    provided_user, provided_password = creds
     return secrets.compare_digest(provided_user, username) and secrets.compare_digest(provided_password, password)
+
+
+def _admin_login_configured() -> bool:
+    return bool(ADMIN_USERNAME and ADMIN_PASSWORD) or bool(ADMIN_ACCOUNTS.accounts)
+
+
+def _admin_account(request: Request) -> Optional[str]:
+    """The full-admin account this request signed in as, or None."""
+    creds = _basic_credentials(request)
+    if creds is None:
+        return None
+    if ADMIN_USERNAME and ADMIN_PASSWORD and _check_basic_auth(request, ADMIN_USERNAME, ADMIN_PASSWORD):
+        return SHARED_ACCOUNT
+    return ADMIN_ACCOUNTS.check(*creds)
 
 
 def _basic_auth_challenge(realm: str, detail: str, status_code: int = 401) -> PlainTextResponse:
@@ -530,17 +567,17 @@ async def protect_sensitive_routes(request: Request, call_next):
                      else "SubmarineDocent Admin")
             return _too_many_attempts(realm, retry_after)
 
+    account: Optional[str] = None
     if _is_museum_admin_path(path):
-        super_ok = (
-            ADMIN_USERNAME and ADMIN_PASSWORD
-            and _check_basic_auth(request, ADMIN_USERNAME, ADMIN_PASSWORD)
-        )
+        account = _admin_account(request)
         museum_ok = (
             MUSEUM_ADMIN_USERNAME and MUSEUM_ADMIN_PASSWORD
             and _check_basic_auth(request, MUSEUM_ADMIN_USERNAME, MUSEUM_ADMIN_PASSWORD)
         )
-        if not super_ok and not museum_ok:
-            if not (ADMIN_USERNAME and ADMIN_PASSWORD) and not (MUSEUM_ADMIN_USERNAME and MUSEUM_ADMIN_PASSWORD):
+        if not account and museum_ok:
+            account = "museum"
+        if not account:
+            if not _admin_login_configured() and not (MUSEUM_ADMIN_USERNAME and MUSEUM_ADMIN_PASSWORD):
                 return _basic_auth_challenge(
                     "SubmarineDocent Museum Admin",
                     "Museum admin access is disabled. Set MUSEUM_ADMIN_USERNAME and MUSEUM_ADMIN_PASSWORD to enable it.",
@@ -552,17 +589,89 @@ async def protect_sensitive_routes(request: Request, call_next):
             return _basic_auth_challenge("SubmarineDocent Museum Admin", "Authentication required.")
         _clear_auth_failures(ip)
     elif _is_admin_path(path):
-        if not ADMIN_USERNAME or not ADMIN_PASSWORD:
+        if not _admin_login_configured():
             return _basic_auth_challenge(
                 "SubmarineDocent Admin",
-                "Admin access is disabled. Set ADMIN_USERNAME and ADMIN_PASSWORD to enable it.",
+                "Admin access is disabled. Set ADMIN_ACCOUNTS (or ADMIN_USERNAME and ADMIN_PASSWORD) to enable it.",
                 status_code=503,
             )
-        if not _check_basic_auth(request, ADMIN_USERNAME, ADMIN_PASSWORD):
+        account = _admin_account(request)
+        if not account:
             _record_auth_failure(ip)
             return _basic_auth_challenge("SubmarineDocent Admin", "Authentication required.")
         _clear_auth_failures(ip)
-    return await call_next(request)
+    if not needs_auth:
+        return await call_next(request)
+    change: Dict[str, Any] = {"account": account}
+    token = _admin_change.set(change)
+    try:
+        response = await call_next(request)
+    finally:
+        _admin_change.reset(token)
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        _admin_log_write(account, request.method, path, response.status_code, change)
+    return response
+
+
+# Who changed what (separate logins, 16 December 2026).  The middleware above
+# records every admin write here, so no write route can be missed; a route may
+# add the record it touched and, for FAQ saves, the names of the fields that
+# changed.  Values are never logged: the backups hold them.
+import contextvars as _contextvars
+
+_admin_change: "_contextvars.ContextVar[Optional[Dict[str, Any]]]" = _contextvars.ContextVar(
+    "admin_change", default=None)
+_admin_log_lock = threading.Lock()
+ADMIN_LOG_NAME = "admin_log.jsonl"
+
+
+def _admin_log_path() -> str:
+    return os.path.join(os.path.dirname(FAQ_PATH), ADMIN_LOG_NAME)
+
+
+def _current_account() -> str:
+    change = _admin_change.get()
+    return (change or {}).get("account") or ""
+
+
+def _note_admin_change(record: Optional[str] = None, fields: Optional[List[str]] = None) -> None:
+    change = _admin_change.get()
+    if change is None:
+        return
+    if record:
+        change["record"] = record
+    if fields is not None:
+        change["fields"] = list(fields)
+
+
+def _utc_now_iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _stamp_record(entry: Dict[str, Any]) -> None:
+    """updated_by and updated_at, for the editor's "Last changed by" line."""
+    account = _current_account()
+    if account:
+        entry["updated_by"] = account
+        entry["updated_at"] = _utc_now_iso()
+
+
+# Bookkeeping fields: a change to them alone is not a change to the record.
+_STAMP_FIELDS = ("updated_by", "updated_at")
+
+
+def _admin_log_write(account: Optional[str], method: str, path: str, status: int,
+                     change: Dict[str, Any]) -> None:
+    line = {"at": _utc_now_iso(), "account": account or "", "method": method, "path": path,
+            "status": status}
+    for key in ("record", "fields"):
+        if change.get(key) is not None:
+            line[key] = change[key]
+    try:
+        with _admin_log_lock, open(_admin_log_path(), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(line, ensure_ascii=False) + "\n")
+    except OSError as exc:
+        print(f"⚠️  admin log not written: {exc}")
 
 @app.get("/", include_in_schema=False)
 def root_redirect(request: Request):
@@ -4471,6 +4580,8 @@ def _faq_editor_row(e: dict) -> dict:
         "heading": e.get("heading", ""),
         # Draft, not public: kept out of every public reader (_retrievable_faq).
         "draft": bool(e.get("draft")),
+        "updated_by": e.get("updated_by", ""),
+        "updated_at": e.get("updated_at", ""),
         "display_order": e.get("display_order"),
         "video_id": e.get("video_id", ""),
         "video_url": e.get("video_url", ""),
@@ -5999,6 +6110,8 @@ def _create_faq_entry(body: Dict[str, Any]) -> Dict[str, Any]:
         phrasings = _phrasings_for_storage(body.get("phrasings"))
         if phrasings:
             new_entry["phrasings"] = phrasings
+        _stamp_record(new_entry)
+        _note_admin_change(record=new_id)
         FAQ_ALL.append(new_entry)
         _save_faq_corpus()
     return {"status": "created", "chunk_id": new_id}
@@ -6019,6 +6132,7 @@ def _update_faq_entry(chunk_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail=f"{chunk_id} not found")
     with _faq_write_lock:
         _validate_faq_write(body)
+        before = json.loads(json.dumps(entry))
         # Checked before anything is written, so a rejected phrasing leaves the
         # record exactly as it was.
         phrasings = _phrasings_for_storage(body.get("phrasings")) if "phrasings" in body else None
@@ -6150,6 +6264,11 @@ def _update_faq_entry(chunk_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
                                 status_code=400,
                                 detail="video_start must be a whole number of seconds",
                             )
+        changed = sorted(k for k in set(before) | set(entry)
+                         if k not in _STAMP_FIELDS and before.get(k) != entry.get(k))
+        _note_admin_change(record=chunk_id, fields=changed)
+        if changed:
+            _stamp_record(entry)
         _save_faq_corpus()
     return {"status": "saved", "chunk_id": chunk_id}
 
@@ -6231,6 +6350,8 @@ async def accept_faq(chunk_id: str, request: Request):
         # draft until someone publishes it.
         if _under_museum_review(entry.get("boat"), entry.get("category") or ""):
             entry["draft"] = True
+        _stamp_record(entry)
+        _note_admin_change(record=new_id)
         _save_faq_corpus()
     return {"status": "accepted", "old_id": old_id, "new_id": new_id}
 
@@ -6307,6 +6428,9 @@ def delete_faq(chunk_id: str):
             raise HTTPException(status_code=404, detail=f"{chunk_id} not found")
         trashed = dict(FAQ_ALL[idx])
         trashed["deleted_at"] = _trash_dt.datetime.now(_trash_dt.timezone.utc).isoformat(timespec="seconds")
+        if _current_account():
+            trashed["deleted_by"] = _current_account()
+        _note_admin_change(record=chunk_id)
         _trash_write(_trash_load() + [trashed])
         FAQ_ALL.pop(idx)
         _save_faq_corpus()
@@ -6328,9 +6452,31 @@ def list_faq_trash():
             days_left = FAQ_TRASH_DAYS
         out.append({"chunk_id": e.get("chunk_id", ""), "title": e.get("title", ""), "text": e.get("text", ""),
                     "category": e.get("category", ""), "boat": e.get("boat", ""),
-                    "deleted_at": e.get("deleted_at", ""), "days_left": days_left,
+                    "deleted_at": e.get("deleted_at", ""), "deleted_by": e.get("deleted_by", ""),
+                    "days_left": days_left,
                     "id_in_use": any(x.get("chunk_id") == e.get("chunk_id") for x in FAQ_ALL)})
     return sorted(out, key=lambda r: r["deleted_at"], reverse=True)
+
+
+@app.get("/admin/admin-log")
+def get_admin_log(account: str = "", limit: int = 200):
+    """Recent admin changes, newest first: who, when, what.  Read-only."""
+    limit = max(1, min(int(limit or 200), 2000))
+    want = account.strip().lower()
+    lines: List[Dict[str, Any]] = []
+    try:
+        with open(_admin_log_path(), encoding="utf-8") as fh:
+            for raw in fh:
+                try:
+                    row = json.loads(raw)
+                except ValueError:
+                    continue
+                if not want or row.get("account") == want:
+                    lines.append(row)
+    except FileNotFoundError:
+        pass
+    return {"entries": lines[::-1][:limit],
+            "accounts": sorted(set(ADMIN_ACCOUNTS.accounts) | ({SHARED_ACCOUNT} if ADMIN_USERNAME and ADMIN_PASSWORD else set()))}
 
 
 @app.post("/admin/faq-trash/{chunk_id}/restore")
@@ -6350,6 +6496,8 @@ def restore_faq(chunk_id: str):
                                 detail=f"{chunk_id} is in use by another record; nothing was restored")
         entry = dict(trash[idx])
         entry.pop("deleted_at", None)
+        entry.pop("deleted_by", None)
+        _note_admin_change(record=chunk_id)
         FAQ_ALL.append(entry)
         _save_faq_corpus()
         _trash_write(trash[:idx] + trash[idx + 1:])

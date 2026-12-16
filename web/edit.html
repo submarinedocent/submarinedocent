@@ -158,6 +158,24 @@
       flex: 1;
     }
 
+    .recent {
+      margin-top: 28px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+    .recent-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .recent h2 { margin: 0; font-size: 18px; }
+    .recent select { background: var(--panel-2); color: inherit; border: 1px solid var(--border);
+      border-radius: 6px; padding: 4px 8px; }
+    .recent table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    .recent td { padding: 6px 8px; border-top: 1px solid var(--border); vertical-align: top; }
+    .recent td.when { white-space: nowrap; color: #8b949e; }
+    .recent td.who { white-space: nowrap; font-weight: 600; }
+    .recent .refused { color: #ff9b8f; }
+    .recent .empty { color: #8b949e; margin: 12px 0 0; }
+
     @media (max-width: 720px) {
       .topbar {
         flex-direction: column;
@@ -288,7 +306,67 @@
         </div>
       </a>
     </section>
+
+    <section class="recent" aria-labelledby="recent-title">
+      <div class="recent-head">
+        <h2 id="recent-title">Recent changes</h2>
+        <label>Who <select id="recent-who"><option value="">Everyone</option></select></label>
+      </div>
+      <table><tbody id="recent-rows"></tbody></table>
+      <p class="empty" id="recent-empty" hidden>No changes recorded yet.</p>
+    </section>
   </main>
+  <script>
+    (function () {
+      const rows = document.getElementById('recent-rows');
+      const who = document.getElementById('recent-who');
+      const empty = document.getElementById('recent-empty');
+      const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g,
+        c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      function name(a) {
+        if (!a) return 'unknown';
+        if (a === 'shared') return 'Shared login';
+        if (a === 'tools') return 'Tools login';
+        if (a === 'museum') return 'Museum login';
+        return a.charAt(0).toUpperCase() + a.slice(1);
+      }
+      function when(at) {
+        const d = new Date(at);
+        if (isNaN(d)) return at || '';
+        return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' +
+          d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+      }
+      function what(e) {
+        const id = e.record || '';
+        const p = e.path || '';
+        if (e.method === 'PUT' && /^\/admin\/faq\/[^/]+$/.test(p))
+          return `Edited ${id}` + (e.fields && e.fields.length ? ` (${e.fields.join(', ')})` : ' (no change)');
+        if (e.method === 'POST' && p === '/admin/faq') return `Added ${id}`;
+        if (e.method === 'DELETE' && /^\/admin\/faq\/[^/]+$/.test(p)) return `Deleted ${id}, moved to the Trash`;
+        if (/\/restore$/.test(p)) return `Restored ${id} from the Trash`;
+        if (/\/accept$/.test(p)) return `Accepted a draft as ${id}`;
+        const verb = { POST: 'Added or ran', PUT: 'Edited', PATCH: 'Edited', DELETE: 'Deleted' }[e.method] || e.method;
+        return `${verb} ${p.replace(/^\/admin\//, '')}`;
+      }
+      async function load() {
+        const q = who.value ? `&account=${encodeURIComponent(who.value)}` : '';
+        const res = await fetch(`/admin/admin-log?limit=100${q}`, { cache: 'no-store' });
+        if (!res.ok) { empty.hidden = false; empty.textContent = `Recent changes could not be loaded (HTTP ${res.status}).`; return; }
+        const data = await res.json();
+        if (who.options.length === 1) {
+          (data.accounts || []).forEach(a => who.add(new Option(name(a), a)));
+        }
+        rows.innerHTML = (data.entries || []).map(e => `<tr>
+          <td class="when">${esc(when(e.at))}</td>
+          <td class="who">${esc(name(e.account))}</td>
+          <td>${esc(what(e))}${e.status >= 400 ? ` <span class="refused">(not done, ${esc(e.status)})</span>` : ''}</td>
+        </tr>`).join('');
+        empty.hidden = (data.entries || []).length > 0;
+      }
+      who.addEventListener('change', load);
+      load();
+    })();
+  </script>
   <script src="/web/admin-env-banner.js"></script>
 </body>
 

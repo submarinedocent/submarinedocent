@@ -107,8 +107,11 @@ def main():
     rec = stored(cid) or {}
     check("heading saved with spacing tidied, capitals kept", r.status_code == 200 and rec.get("heading") == "The rescue",
           f"{r.status_code} {rec.get('heading')!r}")
+    # updated_by and updated_at record who saved it (separate logins); they are
+    # bookkeeping, not the record's content.
     check("saving a heading changes no other field",
-          {k: v for k, v in rec.items() if k != "heading"} == before, "other fields changed")
+          {k: v for k, v in rec.items() if k not in ("heading", "updated_by", "updated_at")}
+          == {k: v for k, v in before.items() if k not in ("updated_by", "updated_at")}, "other fields changed")
 
     r = client.put(f"/admin/faq/{cid}", json={"title": target["title"], "text": target["text"]}, headers=auth)
     check("a save without the field keeps the heading", (stored(cid) or {}).get("heading") == "The rescue")

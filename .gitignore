@@ -107,3 +107,5 @@ corpora/tts_cache/
 # FAQ Trash: deleted records, beside the FAQ corpus (corpora/ when run locally
 # without CONTENT_ROOT). Never public.
 /corpora/faq_trash.jsonl
+# Admin change log (who did what), same place.
+/corpora/admin_log.jsonl
