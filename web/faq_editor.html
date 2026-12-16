@@ -1271,6 +1271,22 @@
       return `Last changed by ${accountName(account)}, ${day}, ${time}`;
     }
 
+    // After a save, the header says who changed the record, as the server has it.
+    function showLastChanged() {
+      const header = document.getElementById('edit-header');
+      if (!header || !selected) return;
+      const line = changedByLine(selected.updated_by, selected.updated_at);
+      let el = document.getElementById('last-changed');
+      if (!line) { if (el) el.remove(); return; }
+      if (!el) {
+        el = document.createElement('span');
+        el.id = 'last-changed';
+        el.className = 'last-changed';
+        header.appendChild(el);
+      }
+      el.textContent = line;
+    }
+
     function renderEdit(title, text, chunkId, category) {
       panelVersion++;
       clearTimeout(savedButtonTimer);
@@ -1861,6 +1877,7 @@
       selected = fresh || Object.assign({}, wasNew ? {} : selected,
         { chunk_id: savedId, title, text, category, boat, heading, draft, phrasings });
       isNew = false;
+      showLastChanged();
       applyFilter();
       if (wasNew && !typedDuring) {
         renderEdit(selected.title, selected.text, selected.chunk_id, selected.category);
