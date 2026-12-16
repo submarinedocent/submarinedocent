@@ -1190,11 +1190,18 @@ _ANSWERABLE_FAQ_PREFIXES = ("faq_", "fix_")
 
 
 def _retrievable_faq(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The FAQ entries /ask may answer from: curated and hand-fixed chunks."""
+    """The FAQ entries visitors may see: curated and hand-fixed chunks.
+
+    Every public reader uses this list (the FAQ page, /ask by search and by
+    record id, boat and museum pages, /api/faqs), so a record marked
+    ``draft`` is left out here and nowhere else.  The editor reads FAQ_ALL and
+    keeps showing it (Irving, 16 December 2026).
+    """
     if INCLUDE_GENERATED_FAQS:
-        return list(entries)
+        return [e for e in entries if not e.get("draft")]
     return [e for e in entries
-            if (e.get("chunk_id") or "").startswith(_ANSWERABLE_FAQ_PREFIXES)]
+            if (e.get("chunk_id") or "").startswith(_ANSWERABLE_FAQ_PREFIXES)
+            and not e.get("draft")]
 
 
 FAQ = _retrievable_faq(FAQ_ALL)
@@ -1219,6 +1226,24 @@ BOATS: Dict[str, Dict[str, Any]] = {
     for b in (load_jsonl(BOATS_PATH) if os.path.exists(BOATS_PATH) else [])
     if str(b.get("hull") or "").strip()
 }
+# Boats whose new records start as drafts until their museum has reviewed
+# them (corpora/boats.jsonl, under_museum_review; Cobia and Bowfin from
+# 16 December 2026).  A category counts too when its title names such a
+# boat, because a record may be filed by category with no boat set.
+def _museum_review_boats() -> Dict[str, str]:
+    return {h: re.sub(r"(?i)^uss\s+", "", str(b.get("name") or "")).strip()
+            for h, b in BOATS.items() if b.get("under_museum_review")}
+
+
+def _under_museum_review(boat: Any, category: Any) -> bool:
+    boats = _museum_review_boats()
+    if str(boat or "").strip() in boats:
+        return True
+    title = str(category or "")
+    return any(name and re.search(r"\b" + re.escape(name) + r"\b", title, re.I)
+               for name in boats.values())
+
+
 CATEGORIES = load_jsonl(CATEGORIES_PATH)
 FLEETSUB_MANUAL = load_jsonl(FLEETSUB_MANUAL_PATH)
 SUB_LOSSES = load_jsonl(SUB_LOSSES_PATH)
@@ -4301,7 +4326,8 @@ def _get_category_records() -> list[dict[str, Any]]:
     extra_sort_order = max_sort_order + 10
     for entry in FAQ_ALL:
         title = (entry.get("category") or "").strip()
-        if not title or title in records:
+        # A draft's category is not announced to visitors.
+        if not title or title in records or entry.get("draft"):
             continue
         records[title] = {
             "chunk_id": f"faq_category_{_make_slug(title)}",
@@ -4385,6 +4411,19 @@ def _validate_faq_write(body: Dict[str, Any]) -> None:
                 detail=f"boat must be a hull number in corpora/boats.jsonl, e.g. SS-383. Got {boat!r}.",
             )
 
+    _validate_draft_flag(body)
+
+
+def _validate_draft_flag(body: Dict[str, Any]) -> None:
+    if "draft" in body and not isinstance(body.get("draft"), bool):
+        raise HTTPException(status_code=400, detail="draft must be true or false.")
+
+
+@app.get("/admin/faq-review-rules")
+def faq_review_rules():
+    """Which boats are under museum review, for the editor's draft default."""
+    return {"boats": [{"hull": h, "name": n} for h, n in sorted(_museum_review_boats().items())]}
+
 
 @app.get("/admin/generated-faqs")
 def get_generated_faqs():
@@ -4406,6 +4445,8 @@ def _faq_editor_row(e: dict) -> dict:
         # The editor pre-selects the record's boat from this list and sends
         # it back on every save; without it, saving cleared the tag.
         "boat": e.get("boat", ""),
+        # Draft, not public: kept out of every public reader (_retrievable_faq).
+        "draft": bool(e.get("draft")),
         "display_order": e.get("display_order"),
         "video_id": e.get("video_id", ""),
         "video_url": e.get("video_url", ""),
@@ -5923,6 +5964,11 @@ def _create_faq_entry(body: Dict[str, Any]) -> Dict[str, Any]:
             value = str(body.get(field) or "").strip()
             if value:
                 new_entry[field] = value
+        # New records start public, except for a boat or category under museum
+        # review, which start as drafts whatever the request says: publishing
+        # one is a later, deliberate save (Irving, 16 December 2026).
+        if body.get("draft") is True or _under_museum_review(new_entry.get("boat"), category):
+            new_entry["draft"] = True
         phrasings = _phrasings_for_storage(body.get("phrasings"))
         if phrasings:
             new_entry["phrasings"] = phrasings
@@ -5980,6 +6026,13 @@ def _update_faq_entry(chunk_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
             else:
                 entry.pop("boat", None)
             entry.pop("pampanito_specific", None)
+        # Draft, not public: only touched when sent, like boat.  Unticking it
+        # publishes the record with the same ID.
+        if "draft" in body:
+            if body.get("draft"):
+                entry["draft"] = True
+            else:
+                entry.pop("draft", None)
         # Only touched when the caller sends the key, so an ordinary title/text
         # save from the editor can't silently drop a record's links.  Stored
         # through the same validator that serves them, so an unsafe URL is

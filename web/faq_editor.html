@@ -325,6 +325,30 @@
       text-transform: uppercase;
     }
 
+    .badge-draft {
+      background: #3d1f1f;
+      color: #ff9b8f;
+    }
+
+    .draft-label {
+      display: inline-block;
+      margin-left: 10px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: #3d1f1f;
+      color: #ff9b8f;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .draft-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #c9d1d9;
+    }
+
     .badge-faq {
       background: #3a2e1e;
       color: #e3b341;
@@ -862,6 +886,7 @@
     <button class="filter-btn" data-prefix="der">der_</button>
     <button class="filter-btn" data-prefix="pam">pam_</button>
     <button class="filter-btn" data-prefix="fix">fix_</button>
+    <button class="filter-btn" data-prefix="draft" id="filter-drafts">Drafts</button>
 
     <button id="btn-new">+ New FAQ</button>
 
@@ -928,6 +953,15 @@
     // The record's boat is its subject matter, not which museum owns it.
     let boatOptions = [];
 
+    // Boats under museum review ({hull, name}), from /admin/faq-review-rules.
+    // A new record about one, by boat or by a category naming it, starts as a
+    // draft; the server enforces the same rule.
+    let reviewBoats = [];
+    function underMuseumReview(boat, category) {
+      if (reviewBoats.some(b => b.hull === boat)) return true;
+      return reviewBoats.some(b => b.name && new RegExp('\\b' + b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(category || ''));
+    }
+
     // The video library (/admin/videos), for the Video field.  A FAQ stores only
     // the chosen video's id; the library supplies its address, credit and rights.
     let videoLibrary = [];
@@ -942,6 +976,10 @@
           fetch(`${API}/api/boats`).catch(() => null),
           fetch(`${API}/admin/videos`).catch(() => null),
         ]);
+        try {
+          const rr = await fetch(`${API}/admin/faq-review-rules`);
+          if (rr.ok) reviewBoats = (await rr.json()).boats || [];
+        } catch (e) { /* no rules: nothing starts as a draft by default */ }
         if (videoRes && videoRes.ok) {
           videoLibrary = (await videoRes.json())
             .filter(v => v.id && v.video_url)
@@ -994,15 +1032,19 @@
     function applyFilter() {
       const q = searchVal.trim().toLowerCase();
       const inPrefix = allFaqs.filter(e =>
-        activePrefix === 'all' || (e.chunk_id || '').split('_')[0] === activePrefix);
+        activePrefix === 'all'
+        || (activePrefix === 'draft' ? Boolean(e.draft) : (e.chunk_id || '').split('_')[0] === activePrefix));
       filtered = q ? searchRecords(inPrefix, q) : inPrefix;
       renderList();
       updateStats();
     }
 
     function updateStats() {
+      const drafts = allFaqs.filter(e => e.draft).length;
       document.getElementById('stats').textContent =
-        `${filtered.length} shown \u00b7 ${allFaqs.length} total`;
+        `${filtered.length} shown \u00b7 ${allFaqs.length} total \u00b7 ${drafts} draft${drafts === 1 ? '' : 's'}`;
+      const btn = document.getElementById('filter-drafts');
+      if (btn) btn.textContent = `Drafts (${drafts})`;
     }
 
     // ── Render list ─────────────────────────────────────────────────────────────
@@ -1022,6 +1064,7 @@
         div.dataset.id = e.chunk_id;
         div.innerHTML = `
         <span class="prefix-badge ${badgeClass}">${esc(prefix)}</span>
+        ${e.draft ? '<span class="prefix-badge badge-draft" title="Draft, not public">draft</span>' : ''}
         <div>
           <div class="entry-title">${esc(e.title || e.chunk_id)}</div>
           <div class="entry-id">${esc(e.chunk_id)}</div>
@@ -1194,6 +1237,7 @@
         '<option value="__new__">\u2795 New category\u2026</option>';
       const boat = ((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.boat : '') || '';
       const phrasings = ((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.phrasings : null) || [];
+      const draft = Boolean((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.draft : false);
       const boatKnown = boatOptions.some(b => b.hull === boat);
       const boatOpts = '<option value="">Not about one boat</option>' +
         (boat && !boatKnown ? `<option value="${esc(boat)}" selected>${esc(boat)}</option>` : '') +
@@ -1206,6 +1250,7 @@
       <div id="edit-header">
         <span class="prefix-badge ${badgeClass}">${esc(prefix)}</span>
         <span id="edit-chunk-id">${chunkId ? esc(chunkId) : 'new faq_\u2026'}</span>
+        <span id="draft-label" class="draft-label" style="display:none">Draft, not public</span>
       </div>
       <div>
         <div class="field-label">Title / Question</div>
@@ -1219,6 +1264,11 @@
         <div class="field-label">Boat</div>
         <div class="field-help">Only when the record is about one particular boat. It puts the record in that boat's section of the FAQ page.</div>
         <select id="edit-boat">${boatOpts}</select>
+      </div>
+      <div>
+        <label class="draft-row"><input type="checkbox" id="edit-draft"${draft ? ' checked' : ''}> Draft, not public</label>
+        <div class="field-help">A draft is kept off the FAQ pages, Ask the Docent, boat and museum pages. Untick and save to publish it.</div>
+        <div id="draft-note" class="field-help" role="status" style="display:none;color:#d29922"></div>
       </div>
       <div>
         <div class="field-label">Other wordings of this question</div>
@@ -1260,6 +1310,10 @@
 
       document.getElementById('edit-title').addEventListener('input', markEdited);
       document.getElementById('edit-phrasings').addEventListener('input', markEdited);
+      document.getElementById('edit-draft').addEventListener('change', () => { markEdited(); showDraftState(); });
+      document.getElementById('edit-boat').addEventListener('change', () => { markEdited(); applyReviewDefault(); });
+      document.getElementById('edit-category').addEventListener('change', applyReviewDefault);
+      applyReviewDefault();
       videoDirty = false;
       bindVideoField();
       document.getElementById('edit-category').addEventListener('change', e => {
@@ -1561,6 +1615,33 @@
     let saving = false;
     let savedButtonTimer = null;
 
+    // A new record about a boat under museum review starts as a draft (the
+    // server saves it as one whatever is sent).  On a saved record the box is
+    // left alone, and a public one in such a boat or category is pointed out.
+    function applyReviewDefault() {
+      const box = document.getElementById('edit-draft');
+      const boatEl = document.getElementById('edit-boat');
+      const catEl = document.getElementById('edit-category');
+      if (!box || !boatEl || !catEl) return;
+      if (isNew && underMuseumReview(boatEl.value, catEl.value)) box.checked = true;
+      showDraftState();
+    }
+
+    function showDraftState() {
+      const box = document.getElementById('edit-draft');
+      const label = document.getElementById('draft-label');
+      const note = document.getElementById('draft-note');
+      if (!box || !label || !note) return;
+      label.style.display = box.checked ? '' : 'none';
+      const review = underMuseumReview(document.getElementById('edit-boat').value,
+                                       document.getElementById('edit-category').value);
+      let msg = '';
+      if (review && isNew) msg = 'This boat is under museum review, so a new record is saved as a draft.';
+      else if (review && !box.checked) msg = 'This boat is under museum review, and this record is public.';
+      note.textContent = msg;
+      note.style.display = msg ? '' : 'none';
+    }
+
     function markEdited() {
       dirty = true;
       editVersion++;
@@ -1596,6 +1677,7 @@
       })();
       const category = document.getElementById('edit-category').value;
       const boat = document.getElementById('edit-boat').value;
+      const draft = document.getElementById('edit-draft').checked;
       const phrasings = document.getElementById('edit-phrasings').value
         .split('\n').map(p => p.trim()).filter(Boolean);
       if (!title) { setActionStatus('Title is required.', 'err'); return; }
@@ -1618,11 +1700,11 @@
         const res = wasNew
           ? await fetch(`${API}/admin/faq`, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ title, text, category, boat, phrasings }),
+              body: JSON.stringify({ title, text, category, boat, draft, phrasings }),
             })
           : await fetch(`${API}/admin/faq/${encodeURIComponent(selected.chunk_id)}`, {
               method: 'PUT', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ title, text, category, boat, phrasings, ...video }),
+              body: JSON.stringify({ title, text, category, boat, draft, phrasings, ...video }),
             });
         let payload = {};
         try { payload = await res.json(); } catch (e) { }
@@ -1661,7 +1743,7 @@
       videoDirty = videoDirty && typedDuring;
       // selected holds what the server has, so Discard returns to the saved version.
       selected = fresh || Object.assign({}, wasNew ? {} : selected,
-        { chunk_id: savedId, title, text, category, boat, phrasings });
+        { chunk_id: savedId, title, text, category, boat, draft, phrasings });
       isNew = false;
       applyFilter();
       if (wasNew && !typedDuring) {
