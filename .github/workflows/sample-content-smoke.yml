@@ -104,6 +104,9 @@ jobs:
       - name: FAQ drafts test
         run: python3 _test/test_faq_drafts.py
 
+      - name: FAQ trash test
+        run: python3 _test/test_faq_trash.py
+
       - name: FAQ editor opens the record as it stands now
         run: python3 _test/test_faq_editor_fresh_record.py
 

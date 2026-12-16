@@ -5946,13 +5946,7 @@ def _create_faq_entry(body: Dict[str, Any]) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail="title and text are required")
     with _faq_write_lock:
         _validate_faq_write(body)
-        faq_nums = [
-            int(e["chunk_id"].split("_")[1])
-            for e in FAQ_ALL
-            if e.get("chunk_id", "").startswith("faq_") and e["chunk_id"].split("_")[1].isdigit()
-        ]
-        new_num = max(faq_nums) + 1 if faq_nums else 1
-        new_id = f"faq_{new_num}"
+        new_id = f"faq_{_next_faq_number()}"
 
         # A caller may name the id, but only a draft one. This is how written
         # drafts are loaded: a cod_ record has to arrive as cod_001 to be a
@@ -6210,13 +6204,7 @@ async def accept_faq(chunk_id: str, request: Request):
     if not entry:
         raise HTTPException(status_code=404, detail=f"{chunk_id} not found")
     with _faq_write_lock:
-        faq_nums = [
-            int(e["chunk_id"].split("_")[1])
-            for e in FAQ_ALL
-            if e.get("chunk_id", "").startswith("faq_") and e["chunk_id"].split("_")[1].isdigit()
-        ]
-        new_num = max(faq_nums) + 1 if faq_nums else 1
-        new_id = f"faq_{new_num}"
+        new_id = f"faq_{_next_faq_number()}"
         old_id = entry["chunk_id"]
         entry["chunk_id"] = new_id
         # Normalise fields so the accepted entry matches the standard faq_ schema
@@ -6242,13 +6230,69 @@ async def accept_faq(chunk_id: str, request: Request):
     return {"status": "accepted", "old_id": old_id, "new_id": new_id}
 
 
+# Deleted records wait here for 30 days, whole and with their IDs, so a
+# deletion can be undone (Irving, 16 December 2026, after 30 records were
+# deleted on 15 December).  The file sits beside the FAQ corpus, on /data in
+# production, so the nightly backup holds it too.
+import datetime as _trash_dt
+
+FAQ_TRASH_PATH = os.path.join(os.path.dirname(FAQ_PATH), "faq_trash.jsonl")
+FAQ_TRASH_DAYS = 30
+
+
+def _trash_write(entries: List[Dict[str, Any]]) -> None:
+    tmp = FAQ_TRASH_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        for entry in entries:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    os.replace(tmp, FAQ_TRASH_PATH)
+
+
+def _trash_load() -> List[Dict[str, Any]]:
+    """The trash, less anything deleted more than 30 days ago.
+
+    Expired entries are dropped when the trash is next read, so no scheduled
+    job is needed; the nightly backups still hold them.
+    """
+    if not os.path.exists(FAQ_TRASH_PATH):
+        return []
+    entries = load_jsonl(FAQ_TRASH_PATH)
+    cutoff = _trash_dt.datetime.now(_trash_dt.timezone.utc) - _trash_dt.timedelta(days=FAQ_TRASH_DAYS)
+    kept = []
+    for e in entries:
+        try:
+            when = _trash_dt.datetime.fromisoformat(str(e.get("deleted_at")))
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=_trash_dt.timezone.utc)
+        except ValueError:
+            when = _trash_dt.datetime.now(_trash_dt.timezone.utc)   # unreadable date: keep, never lose
+        if when >= cutoff:
+            kept.append(e)
+    if len(kept) != len(entries):
+        _trash_write(kept)
+    return kept
+
+
+def _next_faq_number() -> int:
+    """One past the highest faq_ number in the corpus or the trash.
+
+    Counting the trash means a deleted record's ID is never given to a new
+    one, so restoring it can always succeed.
+    """
+    nums = [int(cid.split("_")[1])
+            for cid in (str(e.get("chunk_id") or "") for e in FAQ_ALL + _trash_load())
+            if cid.startswith("faq_") and cid.split("_")[1].isdigit()]
+    return max(nums) + 1 if nums else 1
+
+
 @app.delete("/admin/faq/{chunk_id}")
 def delete_faq(chunk_id: str):
-    """Permanently remove a FAQ entry from the corpus.
+    """Move a FAQ entry to the trash, where it can be restored for 30 days.
 
     Allows deleting both generated (der_/pam_/fix_) entries and the curated
     faq_ entries shown in the per-category editor, whose "Delete entry" button
-    targets this endpoint.
+    targets this endpoint.  The trash is written before the corpus, so a
+    failure between the two leaves the record in both places, never in neither.
     """
     if chunk_id.split("_")[0] not in (_draft_prefixes() | {"faq"}):
         raise HTTPException(status_code=400, detail="Only der_, pam_, fix_, faq_ entries can be deleted")
@@ -6256,9 +6300,55 @@ def delete_faq(chunk_id: str):
         idx = next((i for i, e in enumerate(FAQ_ALL) if e.get("chunk_id") == chunk_id), None)
         if idx is None:
             raise HTTPException(status_code=404, detail=f"{chunk_id} not found")
+        trashed = dict(FAQ_ALL[idx])
+        trashed["deleted_at"] = _trash_dt.datetime.now(_trash_dt.timezone.utc).isoformat(timespec="seconds")
+        _trash_write(_trash_load() + [trashed])
         FAQ_ALL.pop(idx)
         _save_faq_corpus()
-    return {"status": "deleted", "chunk_id": chunk_id}
+    return {"status": "trashed", "chunk_id": chunk_id, "days": FAQ_TRASH_DAYS}
+
+
+@app.get("/admin/faq-trash")
+def list_faq_trash():
+    """Deleted records still restorable, newest first."""
+    now = _trash_dt.datetime.now(_trash_dt.timezone.utc)
+    out = []
+    for e in _trash_load():
+        try:
+            when = _trash_dt.datetime.fromisoformat(str(e.get("deleted_at")))
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=_trash_dt.timezone.utc)
+            days_left = max(0, FAQ_TRASH_DAYS - (now - when).days)
+        except ValueError:
+            days_left = FAQ_TRASH_DAYS
+        out.append({"chunk_id": e.get("chunk_id", ""), "title": e.get("title", ""), "text": e.get("text", ""),
+                    "category": e.get("category", ""), "boat": e.get("boat", ""),
+                    "deleted_at": e.get("deleted_at", ""), "days_left": days_left,
+                    "id_in_use": any(x.get("chunk_id") == e.get("chunk_id") for x in FAQ_ALL)})
+    return sorted(out, key=lambda r: r["deleted_at"], reverse=True)
+
+
+@app.post("/admin/faq-trash/{chunk_id}/restore")
+def restore_faq(chunk_id: str):
+    """Put a deleted record back exactly as it was, with its own ID.
+
+    Refused if a record with that ID exists.  The corpus is written before the
+    trash, so a failure between the two leaves the record in both places.
+    """
+    with _faq_write_lock:
+        trash = _trash_load()
+        idx = next((i for i, e in enumerate(trash) if e.get("chunk_id") == chunk_id), None)
+        if idx is None:
+            raise HTTPException(status_code=404, detail=f"{chunk_id} is not in the trash")
+        if any(e.get("chunk_id") == chunk_id for e in FAQ_ALL):
+            raise HTTPException(status_code=409,
+                                detail=f"{chunk_id} is in use by another record; nothing was restored")
+        entry = dict(trash[idx])
+        entry.pop("deleted_at", None)
+        FAQ_ALL.append(entry)
+        _save_faq_corpus()
+        _trash_write(trash[:idx] + trash[idx + 1:])
+    return {"status": "restored", "chunk_id": chunk_id}
 
 
 @app.post("/admin/import-sql")
