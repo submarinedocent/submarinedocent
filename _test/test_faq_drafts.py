@@ -138,6 +138,15 @@ def main():
         check(label, bool(new_id) and (rec.get("draft") is True) == want_draft
               and (new_id in public_ids()) != want_draft, f"{new_id} {rec.get('draft')}")
 
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("refresh_seed", os.path.join(REPO, "scripts", "refresh_seed.py"))
+    rs = importlib.util.module_from_spec(spec); spec.loader.exec_module(rs)
+    out, _ = rs.transform("dieselsubs_faq_corpus.jsonl",
+                          [{"chunk_id": "faq_1", "title": "a"}, {"chunk_id": "faq_2", "title": "b", "draft": True},
+                           {"chunk_id": "faq_3", "title": "c", "draft": False}, {"chunk_id": "der_4", "title": "d"}])
+    check("the public seed refresh leaves drafts out", [r["chunk_id"] for r in out] == ["faq_1", "faq_3"], out)
+    check("the trash never enters the public seed", "faq_trash.jsonl" in rs.NEVER_SEED)
+
     shutil.rmtree(root, ignore_errors=True)
     print(f"\n  {'OK' if not failures else str(len(failures)) + ' FAILED'}")
     return 1 if failures else 0
