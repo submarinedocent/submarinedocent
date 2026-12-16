@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Diesel-Electric Submarine FAQs</title>
   <script src="/web/recording-mode.js"></script>
+  <script src="/web/faq-headings.js"></script>
   <link rel="stylesheet" href="/web/site-header.css">
   <link rel="icon" type="image/svg+xml" href="/web/favicon.svg">
   <style>
@@ -2635,7 +2636,7 @@
       const noResults = document.getElementById('no-results');
 
       renderBoatFilterBar();
-      const groups = sortGroupsByCategoryOrder(allGroups)
+      let groups = sortGroupsByCategoryOrder(allGroups)
         .filter(g => activeCategory === 'all' || g.category === activeCategory)
         .map(g => ({
           category: g.category,
@@ -2646,6 +2647,21 @@
         }))
         .filter(g => g.faqs.length > 0);
 
+      // One boat's records are grouped under their headings, when any has
+      // one, by the same rules as the museum page (web/faq-headings.js).
+      // The section key is prefixed so a heading named like a category is
+      // never mistaken for that category's section.
+      let byHeading = false;
+      if (activeBoat) {
+        const headed = FaqHeadings.group(groups.flatMap(g => g.faqs),
+          (boatInfo.get(activeBoat) || {}).heading_order);
+        if (headed) {
+          byHeading = true;
+          groups = headed.map(h => ({ category: h.heading, key: 'heading:' + FaqHeadings.headingKey(h.heading), faqs: h.faqs }));
+        }
+      }
+      groups.forEach(g => { if (!g.key) g.key = g.category; });
+
       if (groups.length === 0) {
         content.querySelectorAll('.cat-section').forEach(el => el.remove());
         noResults.style.display = 'block';
@@ -2655,18 +2671,20 @@
 
       const existing = {};
       content.querySelectorAll('.cat-section').forEach(el => { existing[el.dataset.cat] = el; });
-      const wanted = new Set(groups.map(g => g.category));
+      const wanted = new Set(groups.map(g => g.key));
       Object.keys(existing).forEach(k => { if (!wanted.has(k)) existing[k].remove(); });
 
       groups.forEach(group => {
-        let section = existing[group.category];
+        let section = existing[group.key];
         if (!section) {
           section = document.createElement('div');
           section.className = 'cat-section';
-          section.dataset.cat = group.category;
-          content.appendChild(section);
+          section.dataset.cat = group.key;
         }
-        section.innerHTML = activeCategory === 'all' ? `<h2>${escHtml(group.category)}</h2>` : '';
+        // Appended every time, so sections follow this render's order even
+        // when the grouping switches between categories and headings.
+        content.appendChild(section);
+        section.innerHTML = (byHeading || activeCategory === 'all') ? `<h2>${escHtml(group.category)}</h2>` : '';
         Array.from(section.querySelectorAll('.faq-item')).forEach(el => el.remove());
         group.faqs.forEach(faq => {
           const item = document.createElement('div');

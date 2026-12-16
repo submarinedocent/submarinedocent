@@ -7,6 +7,7 @@
   <title>FAQ Editor — SubmarineDocent</title>
   <link rel="icon" type="image/svg+xml" href="/web/favicon.svg">
   <script src="/web/recording-mode.js"></script>
+  <script src="/web/faq-headings.js"></script>
   <style>
     *,
     *::before,
@@ -593,6 +594,22 @@
     }
 
     #edit-category:focus {
+      outline: none;
+      border-color: #58a6ff;
+    }
+
+    #edit-heading {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #c9d1d9;
+      font-size: 13px;
+      padding: 6px 10px;
+      max-width: 360px;
+      width: 100%;
+    }
+
+    #edit-heading:focus {
       outline: none;
       border-color: #58a6ff;
     }
@@ -1194,6 +1211,7 @@
         '<option value="__new__">\u2795 New category\u2026</option>';
       const boat = ((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.boat : '') || '';
       const phrasings = ((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.phrasings : null) || [];
+      const heading = ((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.heading : '') || '';
       const boatKnown = boatOptions.some(b => b.hull === boat);
       const boatOpts = '<option value="">Not about one boat</option>' +
         (boat && !boatKnown ? `<option value="${esc(boat)}" selected>${esc(boat)}</option>` : '') +
@@ -1219,6 +1237,13 @@
         <div class="field-label">Boat</div>
         <div class="field-help">Only when the record is about one particular boat. It puts the record in that boat's section of the FAQ page.</div>
         <select id="edit-boat">${boatOpts}</select>
+      </div>
+      <div>
+        <div class="field-label">Heading</div>
+        <div class="field-help">Optional. Groups the record under this heading on its boat's museum page and on the FAQ page's boat view, such as "War patrols" or "The crew". Pick one from the boat's list to keep the groups together. Records with no heading are listed last, under "Other questions".</div>
+        <input id="edit-heading" type="text" maxlength="80" list="edit-heading-list" autocomplete="off" value="${esc(heading)}" placeholder="e.g. War patrols">
+        <datalist id="edit-heading-list"></datalist>
+        <div id="edit-heading-note" class="field-help" role="status" style="display:none;color:#d29922"></div>
       </div>
       <div>
         <div class="field-label">Other wordings of this question</div>
@@ -1260,6 +1285,16 @@
 
       document.getElementById('edit-title').addEventListener('input', markEdited);
       document.getElementById('edit-phrasings').addEventListener('input', markEdited);
+      document.getElementById('edit-heading').addEventListener('input', () => {
+        markEdited();
+        showHeadingNote();
+      });
+      // Changing the boat is an edit too, and changes which headings are offered.
+      document.getElementById('edit-boat').addEventListener('change', () => {
+        markEdited();
+        fillHeadingSuggestions();
+      });
+      fillHeadingSuggestions();
       videoDirty = false;
       bindVideoField();
       document.getElementById('edit-category').addEventListener('change', e => {
@@ -1561,6 +1596,55 @@
     let saving = false;
     let savedButtonTimer = null;
 
+    // The headings the selected boat's records already use, one per heading
+    // however it is capitalised or spaced, as the pages group them.
+    function boatHeadingOrder(boat) {
+      return ((boatOptions.find(b => b.hull === boat) || {}).heading_order) || [];
+    }
+
+    // A heading the boat's list (corpora/boats.jsonl) does not name starts a
+    // group of its own, usually by a typo, so say so under the field.
+    function showHeadingNote() {
+      const note = document.getElementById('edit-heading-note');
+      const input = document.getElementById('edit-heading');
+      const boatEl = document.getElementById('edit-boat');
+      if (!note || !input || !boatEl) return;
+      const order = boatHeadingOrder(boatEl.value);
+      if (FaqHeadings.isUnlisted(input.value, order)) {
+        note.textContent = `Not one of this boat's headings (${order.join(', ')}). `
+          + 'Saved as typed, it shows as a separate group.';
+        note.style.display = '';
+      } else {
+        note.textContent = '';
+        note.style.display = 'none';
+      }
+    }
+
+    function fillHeadingSuggestions() {
+      const list = document.getElementById('edit-heading-list');
+      const boatEl = document.getElementById('edit-boat');
+      if (!list || !boatEl) return;
+      const boat = boatEl.value;
+      const seen = new Map();
+      // The boat's listed headings first, in their order; then any others its
+      // records already use.
+      boatHeadingOrder(boat).forEach(h => {
+        const t = String(h).trim().replace(/\s+/g, ' ');
+        if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+      });
+      const listedCount = seen.size;
+      if (boat) {
+        (allFaqs || []).forEach(f => {
+          const h = String(f.heading || '').trim().replace(/\s+/g, ' ');
+          if (f.boat === boat && h && !seen.has(h.toLowerCase())) seen.set(h.toLowerCase(), h);
+        });
+      }
+      const all = Array.from(seen.values());
+      const ordered = all.slice(0, listedCount).concat(all.slice(listedCount).sort((a, b) => a.localeCompare(b)));
+      list.innerHTML = ordered.map(h => `<option value="${esc(h)}"></option>`).join('');
+      showHeadingNote();
+    }
+
     function markEdited() {
       dirty = true;
       editVersion++;
@@ -1596,6 +1680,7 @@
       })();
       const category = document.getElementById('edit-category').value;
       const boat = document.getElementById('edit-boat').value;
+      const heading = document.getElementById('edit-heading').value.trim().replace(/\s+/g, ' ');
       const phrasings = document.getElementById('edit-phrasings').value
         .split('\n').map(p => p.trim()).filter(Boolean);
       if (!title) { setActionStatus('Title is required.', 'err'); return; }
@@ -1618,11 +1703,11 @@
         const res = wasNew
           ? await fetch(`${API}/admin/faq`, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ title, text, category, boat, phrasings }),
+              body: JSON.stringify({ title, text, category, boat, heading, phrasings }),
             })
           : await fetch(`${API}/admin/faq/${encodeURIComponent(selected.chunk_id)}`, {
               method: 'PUT', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ title, text, category, boat, phrasings, ...video }),
+              body: JSON.stringify({ title, text, category, boat, heading, phrasings, ...video }),
             });
         let payload = {};
         try { payload = await res.json(); } catch (e) { }
@@ -1661,7 +1746,7 @@
       videoDirty = videoDirty && typedDuring;
       // selected holds what the server has, so Discard returns to the saved version.
       selected = fresh || Object.assign({}, wasNew ? {} : selected,
-        { chunk_id: savedId, title, text, category, boat, phrasings });
+        { chunk_id: savedId, title, text, category, boat, heading, phrasings });
       isNew = false;
       applyFilter();
       if (wasNew && !typedDuring) {

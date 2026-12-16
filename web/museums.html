@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Submarine Museums</title>
   <script src="/web/recording-mode.js"></script>
+  <script src="/web/faq-headings.js"></script>
   <link rel="stylesheet" href="/web/site-header.css">
   <link rel="icon" type="image/svg+xml" href="/web/favicon.svg">
   <style>
@@ -395,6 +396,15 @@
       margin-top: 8px;
       font-size: 12px;
       color: #8b949e;
+    }
+
+    .faq-heading {
+      margin: 18px 0 8px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #30363d;
     }
 
     .faq-item {
@@ -1517,17 +1527,64 @@
 
     // Same accordion as faqs.html, so a visitor can read every entry without
     // asking anything.
-    function museumFaqListHtml(faqs) {
+    // Grouped under the records' headings when any record has one, by the
+    // same rules as the FAQ page's ?boat= view (web/faq-headings.js), in the
+    // boat's heading_order.
+    function museumFaqListHtml(faqs, headingOrder) {
       if (!faqs.length) return '';
-      return `<h3 style="margin:22px 0 10px;font-size:15px">All ${faqs.length} questions about this boat</h3>`
-        + faqs.map(f => `
+      const item = f => `
           <div class="faq-item" data-faq="${esc(f.id)}">
             <div class="faq-q" role="button" aria-expanded="false">
               <span class="faq-q-text">${esc(f.title)}</span>
               <span class="faq-chevron">&#9654;</span>
             </div>
             <div class="faq-answer">${f.answer || ''}${faqVideoHtml(f.video)}</div>
-          </div>`).join('');
+          </div>`;
+      const grouped = FaqHeadings.group(faqs, headingOrder);
+      const body = grouped
+        ? grouped.map(g => `<h4 class="faq-heading">${esc(g.heading)}</h4>${g.faqs.map(item).join('')}`).join('')
+        : faqs.map(item).join('');
+      return `<h3 style="margin:22px 0 10px;font-size:15px">All ${faqs.length} questions about this boat</h3>` + body;
+    }
+
+    // A museum's hull number, read from the start of its designation
+    // ("SS-383 · Balao-class Fleet Submarine" gives SS-383).  Museums carry no
+    // hull field of their own (decision of 15 December 2026).
+    function museumHull(m) {
+      const match = String((m && m.designation) || '').match(/^\s*([A-Z]{2,4}-\d+)/);
+      return match ? match[1] : '';
+    }
+
+    // A boat's heading order, from /api/boats (corpora/boats.jsonl).  Fetched
+    // once; a failure costs the order, never the list.
+    let boatsByHull = null;
+    async function headingOrderFor(hull) {
+      if (!hull) return [];
+      if (!boatsByHull) {
+        boatsByHull = new Map();
+        try {
+          const res = await fetch('/api/boats');
+          if (res.ok) (await res.json()).forEach(b => boatsByHull.set(b.hull, b));
+        } catch (err) { /* keep the empty map */ }
+      }
+      return (boatsByHull.get(hull) || {}).heading_order || [];
+    }
+
+    async function fetchFaqs(query) {
+      const res = await fetch(`/api/faqs?${query}`);
+      if (!res.ok) return [];
+      const groups = await res.json();
+      // Flattened and ordered by display_order, not by category: for one
+      // boat that is the order the entries were written in, which is what
+      // decides the three chips and how the list reads.
+      return groups.flatMap(g => g.faqs || []).sort((a, b) => {
+        const av = parseInt(a.display_order, 10);
+        const bv = parseInt(b.display_order, 10);
+        if (Number.isNaN(av) && Number.isNaN(bv)) return 0;
+        if (Number.isNaN(av)) return 1;
+        if (Number.isNaN(bv)) return -1;
+        return av - bv;
+      });
     }
 
     // A FAQ's video, as faqs.html offers it: a button, not an eager iframe, so
@@ -1779,26 +1836,24 @@
       const videos = await museumVideos(m.id);
 
       let faqs = [];
+      // The ask box is offered only for records scoped to this museum: it
+      // sends /ask the museum_id and promises "this boat's entries first".
+      let askable = true;
       try {
-        const res = await fetch(`/api/faqs?museum_id=${encodeURIComponent(m.id)}`);
-        if (res.ok) {
-          const groups = await res.json();
-          // Flattened and ordered by display_order, not by category: for one
-          // boat that is the order the entries were written in, which is what
-          // decides the three chips and how the list reads.
-          faqs = groups.flatMap(g => g.faqs || []).sort((a, b) => {
-            const av = parseInt(a.display_order, 10);
-            const bv = parseInt(b.display_order, 10);
-            if (Number.isNaN(av) && Number.isNaN(bv)) return 0;
-            if (Number.isNaN(av)) return 1;
-            if (Number.isNaN(bv)) return -1;
-            return av - bv;
-          });
+        faqs = await fetchFaqs(`museum_id=${encodeURIComponent(m.id)}`);
+        // A museum with no records of its own lists the public records
+        // tagged with its boat (Pampanito: her records carry boat only, by
+        // the rule of 2 October 2026).  Display only: /ask is unchanged.
+        if (!faqs.length && museumHull(m)) {
+          faqs = await fetchFaqs(`boat=${encodeURIComponent(museumHull(m))}`);
+          askable = false;
         }
       } catch (err) {
         // A failed fetch costs the ask box and the list, not the whole page.
         faqs = [];
       }
+      const askHtml = (faqs.length && askable) ? museumAskHtml(m.id, faqs) : '';
+      const headingOrder = await headingOrderFor(museumHull(m));
 
       if (hasMuseumProfile(m)) {
         // The new sections sit above the boat's existing blocks, which are
@@ -1812,13 +1867,13 @@
             <span class="sep">/</span>
             <span class="current">${esc(m.name)}</span>
           </div>
-          ${museumProfileHtml(m, { questions: faqs.length > 0, tours: Boolean(videosHtml) })}
+          ${museumProfileHtml(m, { questions: Boolean(askHtml), tours: Boolean(videosHtml) })}
           <div class="museum-card mp-below">
             <div class="museum-body">
-              <div id="questions">${faqs.length ? museumAskHtml(m.id, faqs) : ''}</div>
+              <div id="questions">${askHtml}</div>
               ${renderMuseumArticles(m.id)}
               ${pages.length ? renderTopPages(pages, m.id) : ''}
-              ${museumFaqListHtml(faqs)}
+              ${museumFaqListHtml(faqs, headingOrder)}
               <div id="tours">${videosHtml}</div>
             </div>
           </div>`;
@@ -1845,12 +1900,12 @@
               </div>
               ${museumHeaderImageHtml(m)}
             </div>
-            ${faqs.length ? museumAskHtml(m.id, faqs) : ''}
+            ${askHtml}
             ${renderMuseumArticles(m.id)}
             ${pages.length
               ? renderTopPages(pages, m.id)
               : '<p style="color:#8b949e">No pages yet for this boat.</p>'}
-            ${museumFaqListHtml(faqs)}
+            ${museumFaqListHtml(faqs, headingOrder)}
             ${museumVideosHtml(videos)}
           </div>
         </div>`;
