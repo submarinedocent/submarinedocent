@@ -6351,35 +6351,6 @@ def restore_faq(chunk_id: str):
     return {"status": "restored", "chunk_id": chunk_id}
 
 
-@app.post("/admin/import-sql")
-async def import_sql(sql_file: UploadFile = File(...)):
-    """
-    Import FAQ corpus from an uploaded phpMyAdmin SQL dump.
-
-    Staff workflow (no technical help needed):
-      1. phpMyAdmin → Export → download .sql file
-      2. Open /faq_editor.html → click "Import from dieselsubs.com" → pick the file
-      3. Done — corpus updated immediately, no server restart required.
-    """
-    import sys
-    sys.path.insert(0, BASE_DIR)
-    try:
-        from sync_from_sql import sync_from_string
-    except ImportError as e:
-        raise HTTPException(status_code=500, detail=f"sync_from_sql not found: {e}")
-
-    content = await sql_file.read()
-    sql_text = content.decode("utf-8", errors="replace")
-
-    try:
-        with _faq_write_lock:
-            stats = sync_from_string(sql_text, FAQ_ALL, _save_faq_corpus)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to parse SQL: {e}")
-
-    return {"status": "ok", **stats}
-
-
 # ------------------------------------------------------------
 # Medal of Honor recipients
 # ------------------------------------------------------------

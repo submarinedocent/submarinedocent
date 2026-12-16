@@ -126,6 +126,32 @@ def main():
     r = client.get("/admin/faq-trash")
     check("the trash needs the admin login", r.status_code in (401, 503), f"got {r.status_code}")
 
+    # 30 deleted in a row, as on 15 December, then all restored. Records with
+    # phrasings and videos first, since those are what a reload loses.
+    def richness(e):
+        return (bool(e.get("phrasings")), bool(e.get("video_id")), bool(e.get("original_source")))
+    pool = [e for e in m.FAQ_ALL if e["chunk_id"].startswith("faq_") and not e.get("draft")]
+    batch = [e["chunk_id"] for e in sorted(pool, key=richness, reverse=True)[:30]]
+    before = {c: stored(c) for c in batch}
+    public_before = {f["id"]: f for g in client.get("/api/faqs").json() for f in g["faqs"] if f["id"] in batch}
+    print(f"  (batch: {len(batch)} records, {sum(1 for c in batch if before[c].get('video_id'))} with a video, "
+          f"{sum(1 for c in batch if before[c].get('phrasings'))} with phrasings)")
+    codes = [client.delete(f"/admin/faq/{c}", headers=auth).status_code for c in batch]
+    trashed = {e["chunk_id"] for e in trash_file()}
+    check("30 deletes in a row all land in the trash", codes == [200] * 30 and set(batch) <= trashed
+          and not any(stored(c) for c in batch))
+    codes = [client.post(f"/admin/faq-trash/{c}/restore", headers=auth).status_code for c in batch]
+    check("all 30 restore", codes == [200] * 30, str(codes))
+    check("all 30 come back field for field: phrasings, videos, provenance",
+          all(stored(c) == before[c] for c in batch),
+          str([c for c in batch if stored(c) != before[c]][:5]))
+    public_after = {f["id"]: f for g in client.get("/api/faqs").json() for f in g["faqs"] if f["id"] in batch}
+    check("the public FAQ list shows all 30 exactly as before, videos included", public_after == public_before)
+    check("the trash no longer holds any of them", not (set(batch) & {e["chunk_id"] for e in trash_file()}))
+
+    r = client.post("/admin/import-sql", headers=auth, files={"sql_file": ("x.sql", b"-- x")})
+    check("no route replaces the corpus from an uploaded SQL dump", r.status_code in (404, 405), f"got {r.status_code}")
+
     shutil.rmtree(root, ignore_errors=True)
     print(f"\n  {'OK' if not failures else str(len(failures)) + ' FAILED'}")
     return 1 if failures else 0
