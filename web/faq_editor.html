@@ -7,6 +7,7 @@
   <title>FAQ Editor — SubmarineDocent</title>
   <link rel="icon" type="image/svg+xml" href="/web/favicon.svg">
   <script src="/web/recording-mode.js"></script>
+  <script src="/web/faq-headings.js"></script>
   <style>
     *,
     *::before,
@@ -325,6 +326,30 @@
       text-transform: uppercase;
     }
 
+    .badge-draft {
+      background: #3d1f1f;
+      color: #ff9b8f;
+    }
+
+    .draft-label {
+      display: inline-block;
+      margin-left: 10px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: #3d1f1f;
+      color: #ff9b8f;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .draft-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #c9d1d9;
+    }
+
     .badge-faq {
       background: #3a2e1e;
       color: #e3b341;
@@ -597,6 +622,22 @@
       border-color: #58a6ff;
     }
 
+    #edit-heading {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #c9d1d9;
+      font-size: 13px;
+      padding: 6px 10px;
+      max-width: 360px;
+      width: 100%;
+    }
+
+    #edit-heading:focus {
+      outline: none;
+      border-color: #58a6ff;
+    }
+
     #edit-video, #edit-video-start, #edit-video-caption {
       background: #0d1117;
       border: 1px solid #30363d;
@@ -862,6 +903,8 @@
     <button class="filter-btn" data-prefix="der">der_</button>
     <button class="filter-btn" data-prefix="pam">pam_</button>
     <button class="filter-btn" data-prefix="fix">fix_</button>
+    <button class="filter-btn" data-prefix="draft" id="filter-drafts">Drafts</button>
+    <button class="filter-btn" data-prefix="trash" id="filter-trash">Trash</button>
 
     <button id="btn-new">+ New FAQ</button>
 
@@ -928,6 +971,15 @@
     // The record's boat is its subject matter, not which museum owns it.
     let boatOptions = [];
 
+    // Boats under museum review ({hull, name}), from /admin/faq-review-rules.
+    // A new record about one, by boat or by a category naming it, starts as a
+    // draft; the server enforces the same rule.
+    let reviewBoats = [];
+    function underMuseumReview(boat, category) {
+      if (reviewBoats.some(b => b.hull === boat)) return true;
+      return reviewBoats.some(b => b.name && new RegExp('\\b' + b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(category || ''));
+    }
+
     // The video library (/admin/videos), for the Video field.  A FAQ stores only
     // the chosen video's id; the library supplies its address, credit and rights.
     let videoLibrary = [];
@@ -942,6 +994,10 @@
           fetch(`${API}/api/boats`).catch(() => null),
           fetch(`${API}/admin/videos`).catch(() => null),
         ]);
+        try {
+          const rr = await fetch(`${API}/admin/faq-review-rules`);
+          if (rr.ok) reviewBoats = (await rr.json()).boats || [];
+        } catch (e) { /* no rules: nothing starts as a draft by default */ }
         if (videoRes && videoRes.ok) {
           videoLibrary = (await videoRes.json())
             .filter(v => v.id && v.video_url)
@@ -960,6 +1016,7 @@
           setFaqCategories(DEFAULT_CATEGORIES);
         }
         applyFilter();
+        loadTrash();
         document.getElementById('loading').classList.add('hidden');
         // ?id=faq_123 opens that record: other admin pages link to one FAQ this way.
         const wanted = new URLSearchParams(location.search).get('id');
@@ -992,17 +1049,22 @@
       return hits;
     }
     function applyFilter() {
+      if (activePrefix === 'trash') { renderTrashList(); return; }
       const q = searchVal.trim().toLowerCase();
       const inPrefix = allFaqs.filter(e =>
-        activePrefix === 'all' || (e.chunk_id || '').split('_')[0] === activePrefix);
+        activePrefix === 'all'
+        || (activePrefix === 'draft' ? Boolean(e.draft) : (e.chunk_id || '').split('_')[0] === activePrefix));
       filtered = q ? searchRecords(inPrefix, q) : inPrefix;
       renderList();
       updateStats();
     }
 
     function updateStats() {
+      const drafts = allFaqs.filter(e => e.draft).length;
       document.getElementById('stats').textContent =
-        `${filtered.length} shown \u00b7 ${allFaqs.length} total`;
+        `${filtered.length} shown \u00b7 ${allFaqs.length} total \u00b7 ${drafts} draft${drafts === 1 ? '' : 's'}`;
+      const btn = document.getElementById('filter-drafts');
+      if (btn) btn.textContent = `Drafts (${drafts})`;
     }
 
     // ── Render list ─────────────────────────────────────────────────────────────
@@ -1022,6 +1084,7 @@
         div.dataset.id = e.chunk_id;
         div.innerHTML = `
         <span class="prefix-badge ${badgeClass}">${esc(prefix)}</span>
+        ${e.draft ? '<span class="prefix-badge badge-draft" title="Draft, not public">draft</span>' : ''}
         <div>
           <div class="entry-title">${esc(e.title || e.chunk_id)}</div>
           <div class="entry-id">${esc(e.chunk_id)}</div>
@@ -1194,6 +1257,8 @@
         '<option value="__new__">\u2795 New category\u2026</option>';
       const boat = ((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.boat : '') || '';
       const phrasings = ((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.phrasings : null) || [];
+      const heading = ((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.heading : '') || '';
+      const draft = Boolean((typeof selected !== 'undefined' && selected && selected.chunk_id === chunkId) ? selected.draft : false);
       const boatKnown = boatOptions.some(b => b.hull === boat);
       const boatOpts = '<option value="">Not about one boat</option>' +
         (boat && !boatKnown ? `<option value="${esc(boat)}" selected>${esc(boat)}</option>` : '') +
@@ -1206,6 +1271,7 @@
       <div id="edit-header">
         <span class="prefix-badge ${badgeClass}">${esc(prefix)}</span>
         <span id="edit-chunk-id">${chunkId ? esc(chunkId) : 'new faq_\u2026'}</span>
+        <span id="draft-label" class="draft-label" style="display:none">Draft, not public</span>
       </div>
       <div>
         <div class="field-label">Title / Question</div>
@@ -1219,6 +1285,18 @@
         <div class="field-label">Boat</div>
         <div class="field-help">Only when the record is about one particular boat. It puts the record in that boat's section of the FAQ page.</div>
         <select id="edit-boat">${boatOpts}</select>
+      </div>
+      <div>
+        <div class="field-label">Heading</div>
+        <div class="field-help">Optional. Groups the record under this heading on its boat's museum page and on the FAQ page's boat view, such as "War patrols" or "The crew". Pick one from the boat's list to keep the groups together. Records with no heading are listed last, under "Other questions".</div>
+        <input id="edit-heading" type="text" maxlength="80" list="edit-heading-list" autocomplete="off" value="${esc(heading)}" placeholder="e.g. War patrols">
+        <datalist id="edit-heading-list"></datalist>
+        <div id="edit-heading-note" class="field-help" role="status" style="display:none;color:#d29922"></div>
+      </div>
+      <div>
+        <label class="draft-row"><input type="checkbox" id="edit-draft"${draft ? ' checked' : ''}> Draft, not public</label>
+        <div class="field-help">A draft is kept off the FAQ pages, Ask the Docent, boat and museum pages. Untick and save to publish it.</div>
+        <div id="draft-note" class="field-help" role="status" style="display:none;color:#d29922"></div>
       </div>
       <div>
         <div class="field-label">Other wordings of this question</div>
@@ -1260,6 +1338,21 @@
 
       document.getElementById('edit-title').addEventListener('input', markEdited);
       document.getElementById('edit-phrasings').addEventListener('input', markEdited);
+      document.getElementById('edit-heading').addEventListener('input', () => {
+        markEdited();
+        showHeadingNote();
+      });
+      document.getElementById('edit-draft').addEventListener('change', () => { markEdited(); showDraftState(); });
+      // Changing the boat is an edit too; it changes which headings are offered
+      // and whether a new record starts as a draft.
+      document.getElementById('edit-boat').addEventListener('change', () => {
+        markEdited();
+        fillHeadingSuggestions();
+        applyReviewDefault();
+      });
+      document.getElementById('edit-category').addEventListener('change', applyReviewDefault);
+      fillHeadingSuggestions();
+      applyReviewDefault();
       videoDirty = false;
       bindVideoField();
       document.getElementById('edit-category').addEventListener('change', e => {
@@ -1561,6 +1654,82 @@
     let saving = false;
     let savedButtonTimer = null;
 
+    // The headings the selected boat's records already use, one per heading
+    // however it is capitalised or spaced, as the pages group them.
+    function boatHeadingOrder(boat) {
+      return ((boatOptions.find(b => b.hull === boat) || {}).heading_order) || [];
+    }
+
+    // A heading the boat's list (corpora/boats.jsonl) does not name starts a
+    // group of its own, usually by a typo, so say so under the field.
+    function showHeadingNote() {
+      const note = document.getElementById('edit-heading-note');
+      const input = document.getElementById('edit-heading');
+      const boatEl = document.getElementById('edit-boat');
+      if (!note || !input || !boatEl) return;
+      const order = boatHeadingOrder(boatEl.value);
+      if (FaqHeadings.isUnlisted(input.value, order)) {
+        note.textContent = `Not one of this boat's headings (${order.join(', ')}). `
+          + 'Saved as typed, it shows as a separate group.';
+        note.style.display = '';
+      } else {
+        note.textContent = '';
+        note.style.display = 'none';
+      }
+    }
+
+    function fillHeadingSuggestions() {
+      const list = document.getElementById('edit-heading-list');
+      const boatEl = document.getElementById('edit-boat');
+      if (!list || !boatEl) return;
+      const boat = boatEl.value;
+      const seen = new Map();
+      // The boat's listed headings first, in their order; then any others its
+      // records already use.
+      boatHeadingOrder(boat).forEach(h => {
+        const t = String(h).trim().replace(/\s+/g, ' ');
+        if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+      });
+      const listedCount = seen.size;
+      if (boat) {
+        (allFaqs || []).forEach(f => {
+          const h = String(f.heading || '').trim().replace(/\s+/g, ' ');
+          if (f.boat === boat && h && !seen.has(h.toLowerCase())) seen.set(h.toLowerCase(), h);
+        });
+      }
+      const all = Array.from(seen.values());
+      const ordered = all.slice(0, listedCount).concat(all.slice(listedCount).sort((a, b) => a.localeCompare(b)));
+      list.innerHTML = ordered.map(h => `<option value="${esc(h)}"></option>`).join('');
+      showHeadingNote();
+    }
+
+    // A new record about a boat under museum review starts as a draft (the
+    // server saves it as one whatever is sent).  On a saved record the box is
+    // left alone, and a public one in such a boat or category is pointed out.
+    function applyReviewDefault() {
+      const box = document.getElementById('edit-draft');
+      const boatEl = document.getElementById('edit-boat');
+      const catEl = document.getElementById('edit-category');
+      if (!box || !boatEl || !catEl) return;
+      if (isNew && underMuseumReview(boatEl.value, catEl.value)) box.checked = true;
+      showDraftState();
+    }
+
+    function showDraftState() {
+      const box = document.getElementById('edit-draft');
+      const label = document.getElementById('draft-label');
+      const note = document.getElementById('draft-note');
+      if (!box || !label || !note) return;
+      label.style.display = box.checked ? '' : 'none';
+      const review = underMuseumReview(document.getElementById('edit-boat').value,
+                                       document.getElementById('edit-category').value);
+      let msg = '';
+      if (review && isNew) msg = 'This boat is under museum review, so a new record is saved as a draft.';
+      else if (review && !box.checked) msg = 'This boat is under museum review, and this record is public.';
+      note.textContent = msg;
+      note.style.display = msg ? '' : 'none';
+    }
+
     function markEdited() {
       dirty = true;
       editVersion++;
@@ -1596,6 +1765,8 @@
       })();
       const category = document.getElementById('edit-category').value;
       const boat = document.getElementById('edit-boat').value;
+      const heading = document.getElementById('edit-heading').value.trim().replace(/\s+/g, ' ');
+      const draft = document.getElementById('edit-draft').checked;
       const phrasings = document.getElementById('edit-phrasings').value
         .split('\n').map(p => p.trim()).filter(Boolean);
       if (!title) { setActionStatus('Title is required.', 'err'); return; }
@@ -1618,11 +1789,11 @@
         const res = wasNew
           ? await fetch(`${API}/admin/faq`, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ title, text, category, boat, phrasings }),
+              body: JSON.stringify({ title, text, category, boat, heading, draft, phrasings }),
             })
           : await fetch(`${API}/admin/faq/${encodeURIComponent(selected.chunk_id)}`, {
               method: 'PUT', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ title, text, category, boat, phrasings, ...video }),
+              body: JSON.stringify({ title, text, category, boat, heading, draft, phrasings, ...video }),
             });
         let payload = {};
         try { payload = await res.json(); } catch (e) { }
@@ -1661,7 +1832,7 @@
       videoDirty = videoDirty && typedDuring;
       // selected holds what the server has, so Discard returns to the saved version.
       selected = fresh || Object.assign({}, wasNew ? {} : selected,
-        { chunk_id: savedId, title, text, category, boat, phrasings });
+        { chunk_id: savedId, title, text, category, boat, heading, draft, phrasings });
       isNew = false;
       applyFilter();
       if (wasNew && !typedDuring) {
@@ -1682,10 +1853,92 @@
       setActionStatus(listOk ? what : `${what}. The list did not refresh; reload the page to see it there.`, 'ok');
     }
 
+    // ── Trash ───────────────────────────────────────────────────────────────────
+    // Deleted records wait 30 days in the trash with their IDs (/admin/faq-trash).
+    let trash = [];
+    async function loadTrash() {
+      try {
+        const res = await fetch(`${API}/admin/faq-trash`);
+        if (res.ok) trash = await res.json();
+      } catch (e) { /* the list keeps its last contents */ }
+      const btn = document.getElementById('filter-trash');
+      if (btn) btn.textContent = `Trash (${trash.length})`;
+      if (activePrefix === 'trash') renderTrashList();
+    }
+
+    function renderTrashList() {
+      const panel = document.getElementById('list-panel');
+      const q = searchVal.trim().toLowerCase();
+      const rows = trash.filter(t => !q || ((t.title || '') + ' ' + t.chunk_id).toLowerCase().includes(q));
+      document.getElementById('stats').textContent = `${rows.length} in the Trash \u00b7 kept 30 days`;
+      panel.innerHTML = rows.length ? '' : '<div style="padding:16px;color:#8b949e;font-size:13px">The Trash is empty.</div>';
+      rows.forEach(t => {
+        const div = document.createElement('div');
+        div.className = 'entry-item';
+        div.innerHTML = `
+        <span class="prefix-badge badge-draft">trash</span>
+        <div>
+          <div class="entry-title">${esc(t.title || t.chunk_id)}</div>
+          <div class="entry-id">${esc(t.chunk_id)} \u00b7 ${t.days_left} day${t.days_left === 1 ? '' : 's'} left</div>
+        </div>`;
+        div.addEventListener('click', () => showTrashed(t));
+        panel.appendChild(div);
+      });
+    }
+
+    function showTrashed(t) {
+      if (dirty && !confirm('You have unsaved changes. Discard them?')) return;
+      selected = null; isNew = false; dirty = false; panelVersion++;
+      const ep = document.getElementById('edit-panel');
+      ep.className = '';
+      const when = t.deleted_at ? new Date(t.deleted_at).toLocaleString() : 'unknown';
+      ep.innerHTML = `
+      <div id="edit-header">
+        <span class="prefix-badge badge-draft">trash</span>
+        <span id="edit-chunk-id">${esc(t.chunk_id)}</span>
+      </div>
+      <div><div class="field-label">Title / Question</div><div style="font-size:15px">${esc(t.title)}</div></div>
+      <div class="field-help">Deleted ${esc(when)}. ${t.days_left} day${t.days_left === 1 ? '' : 's'} left in the Trash.
+        Category: ${esc(t.category || 'none')}. Boat: ${esc(t.boat || 'none')}.</div>
+      <div><div class="field-label">Answer</div>
+        <div class="trash-preview" style="border:1px solid #30363d;border-radius:6px;padding:10px 14px;max-height:340px;overflow:auto">${t.text || ''}</div></div>
+      <div class="action-bar">
+        <button class="btn btn-save" id="btn-restore"${t.id_in_use ? ' disabled' : ''}>Restore as ${esc(t.chunk_id)}</button>
+        <span id="action-status" class="status-msg" role="status" aria-live="polite" style="display:none"></span>
+      </div>
+      ${t.id_in_use ? `<div class="field-help" style="color:#d29922">${esc(t.chunk_id)} is in use by another record, so it cannot be restored.</div>` : ''}`;
+      const btn = document.getElementById('btn-restore');
+      if (btn) btn.addEventListener('click', () => restoreTrashed(t));
+    }
+
+    async function restoreTrashed(t) {
+      const btn = document.getElementById('btn-restore');
+      btn.disabled = true;
+      setActionStatus('Restoring\u2026', 'saving');
+      try {
+        const res = await fetch(`${API}/admin/faq-trash/${encodeURIComponent(t.chunk_id)}/restore`, { method: 'POST' });
+        let payload = {};
+        try { payload = await res.json(); } catch (e) { }
+        if (!res.ok) throw new Error(payload.detail || `HTTP ${res.status}`);
+        const lr = await fetch(`${API}/admin/faqs`);
+        if (lr.ok) allFaqs = await lr.json();
+        await loadTrash();
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.prefix === 'all'));
+        activePrefix = 'all';
+        applyFilter();
+        const back = allFaqs.find(e => e.chunk_id === t.chunk_id);
+        if (back) selectEntry(back);
+      } catch (e) {
+        btn.disabled = false;
+        const why = e instanceof TypeError ? 'the site could not be reached' : e.message;
+        setActionStatus(`Not restored: ${why}`, 'err');
+      }
+    }
+
     // ── Delete ──────────────────────────────────────────────────────────────────
     async function deleteEntry() {
       if (!selected) return;
-      if (!confirm(`Permanently delete "${selected.title || selected.chunk_id}"?\n\nThis cannot be undone.`)) return;
+      if (!confirm(`Delete "${selected.title || selected.chunk_id}"?\n\nIt moves to the Trash, where it can be restored with the same ID for 30 days.`)) return;
       setBtns(false); setActionStatus('');
       try {
         const res = await fetch(`${API}/admin/faq/${encodeURIComponent(selected.chunk_id)}`, { method: 'DELETE' });
@@ -1695,7 +1948,8 @@
         applyFilter();
         const ep = document.getElementById('edit-panel');
         ep.className = 'empty';
-        ep.innerHTML = '<div class="empty-msg"><h2>Entry deleted</h2><p>Select another entry or create a new one.</p></div>';
+        ep.innerHTML = '<div class="empty-msg"><h2>Moved to the Trash</h2><p>It can be restored from Trash for 30 days.</p></div>';
+        loadTrash();
       } catch (e) {
         setActionStatus(`Error: ${e.message}`, 'err');
         setBtns(true);

@@ -1190,11 +1190,18 @@ _ANSWERABLE_FAQ_PREFIXES = ("faq_", "fix_")
 
 
 def _retrievable_faq(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The FAQ entries /ask may answer from: curated and hand-fixed chunks."""
+    """The FAQ entries visitors may see: curated and hand-fixed chunks.
+
+    Every public reader uses this list (the FAQ page, /ask by search and by
+    record id, boat and museum pages, /api/faqs), so a record marked
+    ``draft`` is left out here and nowhere else.  The editor reads FAQ_ALL and
+    keeps showing it (Irving, 16 December 2026).
+    """
     if INCLUDE_GENERATED_FAQS:
-        return list(entries)
+        return [e for e in entries if not e.get("draft")]
     return [e for e in entries
-            if (e.get("chunk_id") or "").startswith(_ANSWERABLE_FAQ_PREFIXES)]
+            if (e.get("chunk_id") or "").startswith(_ANSWERABLE_FAQ_PREFIXES)
+            and not e.get("draft")]
 
 
 FAQ = _retrievable_faq(FAQ_ALL)
@@ -1219,6 +1226,24 @@ BOATS: Dict[str, Dict[str, Any]] = {
     for b in (load_jsonl(BOATS_PATH) if os.path.exists(BOATS_PATH) else [])
     if str(b.get("hull") or "").strip()
 }
+# Boats whose new records start as drafts until their museum has reviewed
+# them (corpora/boats.jsonl, under_museum_review; Cobia and Bowfin from
+# 16 December 2026).  A category counts too when its title names such a
+# boat, because a record may be filed by category with no boat set.
+def _museum_review_boats() -> Dict[str, str]:
+    return {h: re.sub(r"(?i)^uss\s+", "", str(b.get("name") or "")).strip()
+            for h, b in BOATS.items() if b.get("under_museum_review")}
+
+
+def _under_museum_review(boat: Any, category: Any) -> bool:
+    boats = _museum_review_boats()
+    if str(boat or "").strip() in boats:
+        return True
+    title = str(category or "")
+    return any(name and re.search(r"\b" + re.escape(name) + r"\b", title, re.I)
+               for name in boats.values())
+
+
 CATEGORIES = load_jsonl(CATEGORIES_PATH)
 FLEETSUB_MANUAL = load_jsonl(FLEETSUB_MANUAL_PATH)
 SUB_LOSSES = load_jsonl(SUB_LOSSES_PATH)
@@ -4301,7 +4326,8 @@ def _get_category_records() -> list[dict[str, Any]]:
     extra_sort_order = max_sort_order + 10
     for entry in FAQ_ALL:
         title = (entry.get("category") or "").strip()
-        if not title or title in records:
+        # A draft's category is not announced to visitors.
+        if not title or title in records or entry.get("draft"):
             continue
         records[title] = {
             "chunk_id": f"faq_category_{_make_slug(title)}",
@@ -4385,6 +4411,40 @@ def _validate_faq_write(body: Dict[str, Any]) -> None:
                 detail=f"boat must be a hull number in corpora/boats.jsonl, e.g. SS-383. Got {boat!r}.",
             )
 
+    if "heading" in body:
+        raw = body.get("heading")
+        if raw is not None and not isinstance(raw, str):
+            raise HTTPException(status_code=400, detail="heading must be text.")
+        if len(_heading_for_storage(raw)) > FAQ_HEADING_MAX:
+            raise HTTPException(
+                status_code=400,
+                detail=f"heading must be {FAQ_HEADING_MAX} characters or fewer.",
+            )
+
+    _validate_draft_flag(body)
+
+
+# A record's heading groups it on its boat's pages (museum page and the
+# FAQ page's ?boat= view).  Optional, one per record; display only, so
+# retrieval never reads it.  Spacing is tidied on write; capitals are kept as
+# typed, and the pages treat headings differing only in capitals as one.
+FAQ_HEADING_MAX = 80
+
+
+def _heading_for_storage(value: Any) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _validate_draft_flag(body: Dict[str, Any]) -> None:
+    if "draft" in body and not isinstance(body.get("draft"), bool):
+        raise HTTPException(status_code=400, detail="draft must be true or false.")
+
+
+@app.get("/admin/faq-review-rules")
+def faq_review_rules():
+    """Which boats are under museum review, for the editor's draft default."""
+    return {"boats": [{"hull": h, "name": n} for h, n in sorted(_museum_review_boats().items())]}
+
 
 @app.get("/admin/generated-faqs")
 def get_generated_faqs():
@@ -4406,6 +4466,11 @@ def _faq_editor_row(e: dict) -> dict:
         # The editor pre-selects the record's boat from this list and sends
         # it back on every save; without it, saving cleared the tag.
         "boat": e.get("boat", ""),
+        # Sent back on every save like boat, so an editor that shows it never
+        # clears it by accident.
+        "heading": e.get("heading", ""),
+        # Draft, not public: kept out of every public reader (_retrievable_faq).
+        "draft": bool(e.get("draft")),
         "display_order": e.get("display_order"),
         "video_id": e.get("video_id", ""),
         "video_url": e.get("video_url", ""),
@@ -4545,21 +4610,22 @@ async def delete_faq_category(request: Request):
     if not title:
         raise HTTPException(status_code=400, detail="Category title is required")
 
+    # Only an empty category can be deleted (Irving, 16 December 2026).
+    # Deleting one used to blank the category on every record in it, which no
+    # Trash can undo; now its records have to be moved first.  Drafts count.
+    in_use = sum(1 for entry in FAQ_ALL if (entry.get("category") or "").strip() == title)
+    if in_use:
+        raise HTTPException(
+            status_code=409,
+            detail=(f"“{title}” still has {in_use} record{'s' if in_use != 1 else ''}. "
+                    "Move them to another category first; only an empty category can be deleted."),
+        )
+
     original_len = len(CATEGORIES)
     CATEGORIES[:] = [entry for entry in CATEGORIES if (entry.get("title") or entry.get("name") or "").strip() != title]
-    found = len(CATEGORIES) < original_len
-
-    updated_any_faq = False
-    for entry in FAQ_ALL:
-        if (entry.get("category") or "").strip() == title:
-            entry["category"] = ""
-            updated_any_faq = True
-
-    if not found and not updated_any_faq:
+    if len(CATEGORIES) == original_len:
         raise HTTPException(status_code=404, detail="Category not found")
 
-    if updated_any_faq:
-        _save_faq_corpus()
     _normalize_category_sort_orders()
     return _get_category_records()
 
@@ -5063,7 +5129,12 @@ def public_boats():
          # Pages about the boat, shown in its By boat section.  A boat with a
          # link is listed even before any record carries it, so the page it
          # links to always has a way in.
-         "links": [l for l in (b.get("links") or []) if str(l.get("url") or "").startswith("/")]}
+         "links": [l for l in (b.get("links") or []) if str(l.get("url") or "").startswith("/")],
+         # The order of this boat's headings on its museum page and the FAQ
+         # page's boat view (web/faq-headings.js); headings not listed follow
+         # it, and "Other questions" is always last.  Set in corpora/boats.jsonl.
+         "heading_order": [" ".join(str(x).split()) for x in (b.get("heading_order") or [])
+                           if str(x).strip()]}
         for h, b in BOATS.items()
     ]
 
@@ -5127,6 +5198,7 @@ def public_faqs(museum_id: str = "", boat: str = ""):
                 "museum_id": str(e.get("museum_id") or "").strip(),
                 "boat": str(e.get("boat") or "").strip(),
                 "boat_name": _boat_display_name(e.get("boat")),
+                "heading": str(e.get("heading") or "").strip(),
             }
         )
     for cat, faqs in groups.items():
@@ -5875,13 +5947,7 @@ def _create_faq_entry(body: Dict[str, Any]) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail="title and text are required")
     with _faq_write_lock:
         _validate_faq_write(body)
-        faq_nums = [
-            int(e["chunk_id"].split("_")[1])
-            for e in FAQ_ALL
-            if e.get("chunk_id", "").startswith("faq_") and e["chunk_id"].split("_")[1].isdigit()
-        ]
-        new_num = max(faq_nums) + 1 if faq_nums else 1
-        new_id = f"faq_{new_num}"
+        new_id = f"faq_{_next_faq_number()}"
 
         # A caller may name the id, but only a draft one. This is how written
         # drafts are loaded: a cod_ record has to arrive as cod_001 to be a
@@ -5923,6 +5989,14 @@ def _create_faq_entry(body: Dict[str, Any]) -> Dict[str, Any]:
             value = str(body.get(field) or "").strip()
             if value:
                 new_entry[field] = value
+        heading = _heading_for_storage(body.get("heading"))
+        if heading:
+            new_entry["heading"] = heading
+        # New records start public, except for a boat or category under museum
+        # review, which start as drafts whatever the request says: publishing
+        # one is a later, deliberate save (Irving, 16 December 2026).
+        if body.get("draft") is True or _under_museum_review(new_entry.get("boat"), category):
+            new_entry["draft"] = True
         phrasings = _phrasings_for_storage(body.get("phrasings"))
         if phrasings:
             new_entry["phrasings"] = phrasings
@@ -5980,6 +6054,20 @@ def _update_faq_entry(chunk_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
             else:
                 entry.pop("boat", None)
             entry.pop("pampanito_specific", None)
+        # Same contract as boat: only touched when sent; empty removes it.
+        if "heading" in body:
+            heading = _heading_for_storage(body.get("heading"))
+            if heading:
+                entry["heading"] = heading
+            else:
+                entry.pop("heading", None)
+        # Draft, not public: only touched when sent, like boat.  Unticking it
+        # publishes the record with the same ID.
+        if "draft" in body:
+            if body.get("draft"):
+                entry["draft"] = True
+            else:
+                entry.pop("draft", None)
         # Only touched when the caller sends the key, so an ordinary title/text
         # save from the editor can't silently drop a record's links.  Stored
         # through the same validator that serves them, so an unsafe URL is
@@ -6117,13 +6205,7 @@ async def accept_faq(chunk_id: str, request: Request):
     if not entry:
         raise HTTPException(status_code=404, detail=f"{chunk_id} not found")
     with _faq_write_lock:
-        faq_nums = [
-            int(e["chunk_id"].split("_")[1])
-            for e in FAQ_ALL
-            if e.get("chunk_id", "").startswith("faq_") and e["chunk_id"].split("_")[1].isdigit()
-        ]
-        new_num = max(faq_nums) + 1 if faq_nums else 1
-        new_id = f"faq_{new_num}"
+        new_id = f"faq_{_next_faq_number()}"
         old_id = entry["chunk_id"]
         entry["chunk_id"] = new_id
         # Normalise fields so the accepted entry matches the standard faq_ schema
@@ -6145,17 +6227,78 @@ async def accept_faq(chunk_id: str, request: Request):
             entry["accepted_by"] = accepted_by
         entry["display_citation"] = _faq_display_citation(entry.get("title", new_id))
         entry.pop("type", None)  # pam_ entries carry a spurious "type" key
+        # Accepting makes a new faq_ record, so it follows the rule for new
+        # records: one for a boat or category under museum review stays a
+        # draft until someone publishes it.
+        if _under_museum_review(entry.get("boat"), entry.get("category") or ""):
+            entry["draft"] = True
         _save_faq_corpus()
     return {"status": "accepted", "old_id": old_id, "new_id": new_id}
 
 
+# Deleted records wait here for 30 days, whole and with their IDs, so a
+# deletion can be undone (Irving, 16 December 2026, after 30 records were
+# deleted on 15 December).  The file sits beside the FAQ corpus, on /data in
+# production, so the nightly backup holds it too.
+import datetime as _trash_dt
+
+FAQ_TRASH_PATH = os.path.join(os.path.dirname(FAQ_PATH), "faq_trash.jsonl")
+FAQ_TRASH_DAYS = 30
+
+
+def _trash_write(entries: List[Dict[str, Any]]) -> None:
+    tmp = FAQ_TRASH_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        for entry in entries:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    os.replace(tmp, FAQ_TRASH_PATH)
+
+
+def _trash_load() -> List[Dict[str, Any]]:
+    """The trash, less anything deleted more than 30 days ago.
+
+    Expired entries are dropped when the trash is next read, so no scheduled
+    job is needed; the nightly backups still hold them.
+    """
+    if not os.path.exists(FAQ_TRASH_PATH):
+        return []
+    entries = load_jsonl(FAQ_TRASH_PATH)
+    cutoff = _trash_dt.datetime.now(_trash_dt.timezone.utc) - _trash_dt.timedelta(days=FAQ_TRASH_DAYS)
+    kept = []
+    for e in entries:
+        try:
+            when = _trash_dt.datetime.fromisoformat(str(e.get("deleted_at")))
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=_trash_dt.timezone.utc)
+        except ValueError:
+            when = _trash_dt.datetime.now(_trash_dt.timezone.utc)   # unreadable date: keep, never lose
+        if when >= cutoff:
+            kept.append(e)
+    if len(kept) != len(entries):
+        _trash_write(kept)
+    return kept
+
+
+def _next_faq_number() -> int:
+    """One past the highest faq_ number in the corpus or the trash.
+
+    Counting the trash means a deleted record's ID is never given to a new
+    one, so restoring it can always succeed.
+    """
+    nums = [int(cid.split("_")[1])
+            for cid in (str(e.get("chunk_id") or "") for e in FAQ_ALL + _trash_load())
+            if cid.startswith("faq_") and cid.split("_")[1].isdigit()]
+    return max(nums) + 1 if nums else 1
+
+
 @app.delete("/admin/faq/{chunk_id}")
 def delete_faq(chunk_id: str):
-    """Permanently remove a FAQ entry from the corpus.
+    """Move a FAQ entry to the trash, where it can be restored for 30 days.
 
     Allows deleting both generated (der_/pam_/fix_) entries and the curated
     faq_ entries shown in the per-category editor, whose "Delete entry" button
-    targets this endpoint.
+    targets this endpoint.  The trash is written before the corpus, so a
+    failure between the two leaves the record in both places, never in neither.
     """
     if chunk_id.split("_")[0] not in (_draft_prefixes() | {"faq"}):
         raise HTTPException(status_code=400, detail="Only der_, pam_, fix_, faq_ entries can be deleted")
@@ -6163,38 +6306,55 @@ def delete_faq(chunk_id: str):
         idx = next((i for i, e in enumerate(FAQ_ALL) if e.get("chunk_id") == chunk_id), None)
         if idx is None:
             raise HTTPException(status_code=404, detail=f"{chunk_id} not found")
+        trashed = dict(FAQ_ALL[idx])
+        trashed["deleted_at"] = _trash_dt.datetime.now(_trash_dt.timezone.utc).isoformat(timespec="seconds")
+        _trash_write(_trash_load() + [trashed])
         FAQ_ALL.pop(idx)
         _save_faq_corpus()
-    return {"status": "deleted", "chunk_id": chunk_id}
+    return {"status": "trashed", "chunk_id": chunk_id, "days": FAQ_TRASH_DAYS}
 
 
-@app.post("/admin/import-sql")
-async def import_sql(sql_file: UploadFile = File(...)):
+@app.get("/admin/faq-trash")
+def list_faq_trash():
+    """Deleted records still restorable, newest first."""
+    now = _trash_dt.datetime.now(_trash_dt.timezone.utc)
+    out = []
+    for e in _trash_load():
+        try:
+            when = _trash_dt.datetime.fromisoformat(str(e.get("deleted_at")))
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=_trash_dt.timezone.utc)
+            days_left = max(0, FAQ_TRASH_DAYS - (now - when).days)
+        except ValueError:
+            days_left = FAQ_TRASH_DAYS
+        out.append({"chunk_id": e.get("chunk_id", ""), "title": e.get("title", ""), "text": e.get("text", ""),
+                    "category": e.get("category", ""), "boat": e.get("boat", ""),
+                    "deleted_at": e.get("deleted_at", ""), "days_left": days_left,
+                    "id_in_use": any(x.get("chunk_id") == e.get("chunk_id") for x in FAQ_ALL)})
+    return sorted(out, key=lambda r: r["deleted_at"], reverse=True)
+
+
+@app.post("/admin/faq-trash/{chunk_id}/restore")
+def restore_faq(chunk_id: str):
+    """Put a deleted record back exactly as it was, with its own ID.
+
+    Refused if a record with that ID exists.  The corpus is written before the
+    trash, so a failure between the two leaves the record in both places.
     """
-    Import FAQ corpus from an uploaded phpMyAdmin SQL dump.
-
-    Staff workflow (no technical help needed):
-      1. phpMyAdmin → Export → download .sql file
-      2. Open /faq_editor.html → click "Import from dieselsubs.com" → pick the file
-      3. Done — corpus updated immediately, no server restart required.
-    """
-    import sys
-    sys.path.insert(0, BASE_DIR)
-    try:
-        from sync_from_sql import sync_from_string
-    except ImportError as e:
-        raise HTTPException(status_code=500, detail=f"sync_from_sql not found: {e}")
-
-    content = await sql_file.read()
-    sql_text = content.decode("utf-8", errors="replace")
-
-    try:
-        with _faq_write_lock:
-            stats = sync_from_string(sql_text, FAQ_ALL, _save_faq_corpus)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to parse SQL: {e}")
-
-    return {"status": "ok", **stats}
+    with _faq_write_lock:
+        trash = _trash_load()
+        idx = next((i for i, e in enumerate(trash) if e.get("chunk_id") == chunk_id), None)
+        if idx is None:
+            raise HTTPException(status_code=404, detail=f"{chunk_id} is not in the trash")
+        if any(e.get("chunk_id") == chunk_id for e in FAQ_ALL):
+            raise HTTPException(status_code=409,
+                                detail=f"{chunk_id} is in use by another record; nothing was restored")
+        entry = dict(trash[idx])
+        entry.pop("deleted_at", None)
+        FAQ_ALL.append(entry)
+        _save_faq_corpus()
+        _trash_write(trash[:idx] + trash[idx + 1:])
+    return {"status": "restored", "chunk_id": chunk_id}
 
 
 # ------------------------------------------------------------

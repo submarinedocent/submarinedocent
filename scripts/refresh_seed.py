@@ -68,7 +68,8 @@ DEFAULT_BASE_URL = "https://submarinedocent.org"
 
 # Files that live on /data but must never enter corpora/.
 NEVER_SEED = frozenset({"ask_log.jsonl", "feedback.jsonl", "contact_messages.jsonl",
-                        "contact_failures.jsonl", "answer_review.jsonl"})
+                        "contact_failures.jsonl", "answer_review.jsonl",
+                        "faq_trash.jsonl"})
 
 # Personal names the live site keeps (in a rights note, say) and the public seed
 # does not.  The list is private: a list of names to keep out of this repository
@@ -153,7 +154,9 @@ def key_of(record):
 def transform(filename, records):
     """Per-file rules. Returns (records, note)."""
     if filename == "dieselsubs_faq_corpus.jsonl":
-        kept = [r for r in records if key_of(r).startswith(ANSWERABLE_PREFIXES)]
+        # A faq_ record marked draft is unpublished on the live site, so it is
+        # not published here either.
+        kept = [r for r in records if key_of(r).startswith(ANSWERABLE_PREFIXES) and not r.get("draft")]
         return kept, f"{len(records) - len(kept)} unreviewed drafts withheld"
     if filename == "videos.jsonl":
         n = 0

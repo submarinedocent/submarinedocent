@@ -52,3 +52,12 @@ hide 0b119e6 Eternal Patrol table scrolls inside its own box on phones; layout f
 hide a2451ad  Site banner softened to "New and growing" for the film launch; a tone change, not visitor news.
 hide 3db47e3  Icons on the FAQ category cards; a look, not visitor news.
 say 0ae5f45 A short film by Anthropic features this site. Watch it on the About page.
+hide 2b3e93f Pampanito's museum page listing; announced with the reload of her records, not before.
+hide bc51c80 Heading order for a boat's questions; shows only once headings are set, not separate news.
+hide 8b36862 FAQ editor drafts; an editing tool, not visitor news.
+hide a282a16 FAQ editor Trash; an editing tool, not visitor news.
+hide ac59219 Removes an unused admin import route; not visitor news.
+hide 621494f Draft rule on accept and a delete warning; editing tools, not visitor news.
+hide 8ab3135 Seed refresh leaves drafts out; maintenance, not visitor news.
+hide 05df8be Ignore a local trash file; maintenance, not visitor news.
+hide 82ccd0c Category delete guard; editing tool, not visitor news.

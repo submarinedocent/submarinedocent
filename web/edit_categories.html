@@ -1062,7 +1062,7 @@
     }
 
     async function deleteCategory(title) {
-      const confirmed = window.confirm(`Delete “${title}”? FAQs using this category will be left uncategorized.`);
+      const confirmed = window.confirm(`Delete “${title}”?\n\nOnly an empty category can be deleted. If it still has records, nothing is changed and you are told how many.`);
       if (!confirmed) {
         return;
       }
@@ -1416,7 +1416,7 @@
     }
 
     async function deleteFaqFromCategory(chunkId, title) {
-      if (!window.confirm(`Delete the FAQ “${title}”?\n\nThis permanently removes it from the category and cannot be undone.`)) return;
+      if (!window.confirm(`Delete the FAQ “${title}”?\n\nIt moves to the Trash in the FAQ editor, where it can be restored for 30 days.`)) return;
       setEditStatus('edit-category-reorder-status', 'Deleting…', '');
       try {
         await sendJson(`${API}/admin/faq/${encodeURIComponent(chunkId)}`, { method: 'DELETE' });

@@ -893,7 +893,7 @@
 
     async function deleteEntry() {
       if (!selected) return;
-      if (!confirm(`Permanently delete "${selected.title || selected.chunk_id}"?\n\nThis cannot be undone.`)) return;
+      if (!confirm(`Delete "${selected.title || selected.chunk_id}"?\n\nIt moves to the Trash in the FAQ editor, where it can be restored for 30 days.`)) return;
       setBtns(false);
       setActionStatus('');
       try {
