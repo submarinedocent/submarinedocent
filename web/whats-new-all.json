@@ -1,6 +1,214 @@
 {
   "entries": [
     {
+      "week_ending": "2026-12-18",
+      "from": "2026-12-11",
+      "to": "2026-12-18",
+      "generated": "2026-12-18T07:35:38-08:00",
+      "commits_total": 22,
+      "commits_listed": 4,
+      "commits": [
+        {
+          "sha": "b19c791",
+          "summary": "What's New: hide the Pampanito page line until her records are reloaded",
+          "date": "2026-12-16T08:43:32-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "02afbdc",
+          "summary": "What's New: hide the category delete commit",
+          "date": "2026-12-16T08:26:20-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "82ccd0c",
+          "summary": "Category delete: refuse while the category has records, and say how many",
+          "date": "2026-12-16T08:26:20-08:00",
+          "area": "Pages and layout",
+          "files": 4,
+          "public": false,
+          "reason": "Category delete guard; editing tool, not visitor news."
+        },
+        {
+          "sha": "1a2bbac",
+          "summary": "What's New: hide the gitignore commit",
+          "date": "2026-12-16T07:48:54-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "05df8be",
+          "summary": "Ignore a local FAQ trash file in corpora/",
+          "date": "2026-12-16T07:48:53-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "Ignore a local trash file; maintenance, not visitor news."
+        },
+        {
+          "sha": "c0c6f4d",
+          "summary": "What's New: hide the seed-refresh commit",
+          "date": "2026-12-16T07:48:17-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "8ab3135",
+          "summary": "Seed refresh: leave drafts and the trash out of the public corpora",
+          "date": "2026-12-16T07:48:17-08:00",
+          "area": "",
+          "files": 2,
+          "public": false,
+          "reason": "Seed refresh leaves drafts out; maintenance, not visitor news."
+        },
+        {
+          "sha": "8b37f8f",
+          "summary": "What's New: hide the import-sql and accept commits",
+          "date": "2026-12-16T07:42:59-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "621494f",
+          "summary": "Accepting a draft follows the museum-review rule; review page delete wording",
+          "date": "2026-12-16T07:42:59-08:00",
+          "area": "Pages and layout",
+          "files": 3,
+          "public": false,
+          "reason": "Draft rule on accept and a delete warning; editing tools, not visitor news."
+        },
+        {
+          "sha": "ac59219",
+          "summary": "Remove POST /admin/import-sql; test a 30-record trash round trip",
+          "date": "2026-12-16T07:42:59-08:00",
+          "area": "",
+          "files": 2,
+          "public": false,
+          "reason": "Removes an unused admin import route; not visitor news."
+        },
+        {
+          "sha": "06d1580",
+          "summary": "What's New: hide the trash commit",
+          "date": "2026-12-16T07:20:04-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "a282a16",
+          "summary": "FAQ editor: deleted records go to a Trash for 30 days",
+          "date": "2026-12-16T07:20:04-08:00",
+          "area": "Pages and layout",
+          "files": 5,
+          "public": false,
+          "reason": "FAQ editor Trash; an editing tool, not visitor news."
+        },
+        {
+          "sha": "ceaabb2",
+          "summary": "What's New: hide the drafts commit",
+          "date": "2026-12-16T06:42:52-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "8b36862",
+          "summary": "FAQ editor: \"Draft, not public\"",
+          "date": "2026-12-16T06:42:52-08:00",
+          "area": "Reference material",
+          "files": 5,
+          "public": false,
+          "reason": "FAQ editor drafts; an editing tool, not visitor news."
+        },
+        {
+          "sha": "6081710",
+          "summary": "What's New lines for the museum page and heading order",
+          "date": "2026-12-16T06:39:20-08:00",
+          "area": "",
+          "files": 1,
+          "public": false,
+          "reason": "changed nothing a visitor loads"
+        },
+        {
+          "sha": "bc51c80",
+          "summary": "Heading order per boat, from corpora/boats.jsonl",
+          "date": "2026-12-16T06:32:51-08:00",
+          "area": "Reference material",
+          "files": 7,
+          "public": false,
+          "reason": "Heading order for a boat's questions; shows only once headings are set, not separate news."
+        },
+        {
+          "sha": "2b3e93f",
+          "summary": "Museum page lists boat-tagged records; Heading field groups a boat's records",
+          "date": "2026-12-15T20:48:11-08:00",
+          "area": "Pages and layout",
+          "files": 7,
+          "public": false,
+          "reason": "Pampanito's museum page listing; announced with the reload of her records, not before."
+        },
+        {
+          "sha": "715bbee",
+          "summary": "FAQ editor: Save confirms on the button, only after the server replies",
+          "date": "2026-12-15T08:44:31-08:00",
+          "area": "Pages and layout",
+          "files": 3,
+          "public": true,
+          "reason": ""
+        },
+        {
+          "sha": "26ad9bb",
+          "summary": "FAQ editor search: a number that is no record's ID searches the text",
+          "date": "2026-12-15T06:55:40-08:00",
+          "area": "Pages and layout",
+          "files": 2,
+          "public": true,
+          "reason": ""
+        },
+        {
+          "sha": "e3bc17b",
+          "summary": "FAQ editor: search by ID",
+          "date": "2026-12-15T06:54:57-08:00",
+          "area": "Pages and layout",
+          "files": 3,
+          "public": true,
+          "reason": ""
+        },
+        {
+          "sha": "03c1b9d",
+          "summary": "FAQ editor: reload a record from the server when it is opened",
+          "date": "2026-12-12T05:46:13-08:00",
+          "area": "Pages and layout",
+          "files": 4,
+          "public": true,
+          "reason": ""
+        },
+        {
+          "sha": "03c1bbf",
+          "summary": "What's New: week ending 2026-12-11",
+          "date": "2026-12-12T02:08:31Z",
+          "area": "Pages and layout",
+          "files": 1,
+          "public": false,
+          "reason": "an editing screen, not a visitor page"
+        }
+      ]
+    },
+    {
       "week_ending": "2026-12-11",
       "from": "2026-12-04",
       "to": "2026-12-11",
