@@ -202,6 +202,11 @@ jobs:
         env:
           CONTENT_ROOT: corpora
 
+      - name: Table answers read one line per row
+        run: python3 _test/test_table_answers.py
+        env:
+          CONTENT_ROOT: corpora
+
       - name: Golden visitor-question battery
         run: python3 _test/test_golden_battery_gate.py
         env:

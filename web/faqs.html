@@ -951,6 +951,15 @@
       line-height: 1.4;
     }
 
+    /* A wide table slides sideways inside the answer; the card clips whatever
+       sticks out of it, so on a phone the last columns could not be reached. */
+    @media (max-width: 700px) {
+      .faq-answer table {
+        display: block;
+        overflow-x: auto;
+      }
+    }
+
     .faq-answer strong,
     .faq-answer em,
     .faq-answer a,

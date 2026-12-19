@@ -3213,6 +3213,18 @@ def _question_unanswered(q_tokens: List[str], ch: Dict[str, Any]) -> Tuple[bool,
 # Synthesis: Extractive now, OpenAI later (stubbed)
 # ------------------------------------------------------------
 
+def _table_row_line(match: "re.Match[str]") -> str:
+    """One table row as one line: its cells in order, joined by a middle dot.
+
+    Cells are stored with a paragraph inside, so without this every cell became
+    a paragraph of its own and a small table read as a column of loose numbers.
+    Empty cells are left out.
+    """
+    cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]\s*>", match.group(1), flags=re.I | re.S)
+    texts = [re.sub(r"(?:<[^>]+>|&nbsp;|\s)+", " ", c).strip() for c in cells]
+    return "<p>" + " · ".join(t for t in texts if t) + "</p>"
+
+
 def html_to_speakable(value: str) -> str:
     """Convert rich-text FAQ HTML into plain prose with paragraph breaks.
 
@@ -3235,6 +3247,7 @@ def html_to_speakable(value: str) -> str:
     # both hard-wrap their markup mid-sentence.  Collapse them before inserting
     # our own breaks, or the wrapping leaks into the spoken answer.
     v = re.sub(r"\s+", " ", v)
+    v = re.sub(r"<tr\b[^>]*>(.*?)</tr\s*>", _table_row_line, v, flags=re.I | re.S)
     v = re.sub(r"<br\s*/?>", "\n", v, flags=re.I)
     v = re.sub(r"</(p|div|li|h[1-6]|tr|blockquote)\s*>", "\n\n", v, flags=re.I)
     v = re.sub(r"<li\b[^>]*>", "• ", v, flags=re.I)

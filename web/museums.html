@@ -473,6 +473,38 @@
 
     .museum-body .faq-answer a[href] { color: #58a6ff; }
 
+    /* Tables as on faqs.html, in this page's colours. */
+    .museum-body .faq-answer table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 14px;
+      color: #c9d1d9;
+    }
+
+    .museum-body .faq-answer td,
+    .museum-body .faq-answer th {
+      border: 1px solid #30363d;
+      padding: 2px 10px;
+      vertical-align: middle;
+      line-height: 1.4;
+    }
+
+    .museum-body .faq-answer td p,
+    .museum-body .faq-answer th p {
+      margin: 0;
+      line-height: 1.4;
+    }
+
+    /* A wide table slides sideways inside the answer; the card clips whatever
+       sticks out of it, so on a phone the last columns could not be reached. */
+    @media (max-width: 700px) {
+      .museum-body .faq-answer table {
+        display: block;
+        overflow-x: auto;
+      }
+    }
+
     /* A FAQ's video: the faqs.html block in this page's colours. */
     .faq-video {
       margin-top: 14px;
