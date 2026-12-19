@@ -473,6 +473,9 @@
 
     .museum-body .faq-answer a[href] { color: #58a6ff; }
 
+    .museum-body .boat-links { font-size: 14px; line-height: 1.7; margin: 0 0 12px; }
+    .museum-body .boat-links a { color: #58a6ff; }
+
     /* Tables as on faqs.html, in this page's colours. */
     .museum-body .faq-answer table {
       width: 100%;
@@ -1562,7 +1565,9 @@
     // Grouped under the records' headings when any record has one, by the
     // same rules as the FAQ page's ?boat= view (web/faq-headings.js), in the
     // boat's heading_order.
-    function museumFaqListHtml(faqs, headingOrder) {
+    // links: the boat's links from /api/boats, to general answers that cover
+    // this boat as well, so her own list need not repeat them.
+    function museumFaqListHtml(faqs, headingOrder, links) {
       if (!faqs.length) return '';
       const item = f => `
           <div class="faq-item" data-faq="${esc(f.id)}">
@@ -1576,7 +1581,10 @@
       const body = grouped
         ? grouped.map(g => `<h4 class="faq-heading">${esc(g.heading)}</h4>${g.faqs.map(item).join('')}`).join('')
         : faqs.map(item).join('');
-      return `<h3 style="margin:22px 0 10px;font-size:15px">All ${faqs.length} questions about this boat</h3>` + body;
+      return `<h3 style="margin:22px 0 10px;font-size:15px">All ${faqs.length} questions about this boat</h3>`
+        + ((links || []).length
+          ? `<p class="boat-links">Answered for all these boats: ${links.map(l => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join(' · ')}</p>` : '')
+        + body;
     }
 
     // A museum's hull number, read from the start of its designation
@@ -1600,6 +1608,11 @@
         } catch (err) { /* keep the empty map */ }
       }
       return (boatsByHull.get(hull) || {}).heading_order || [];
+    }
+
+    // Filled by headingOrderFor, which every boat page awaits first.
+    function boatLinks(hull) {
+      return ((boatsByHull && boatsByHull.get(hull)) || {}).links || [];
     }
 
     async function fetchFaqs(query) {
@@ -1905,7 +1918,7 @@
               <div id="questions">${askHtml}</div>
               ${renderMuseumArticles(m.id)}
               ${pages.length ? renderTopPages(pages, m.id) : ''}
-              ${museumFaqListHtml(faqs, headingOrder)}
+              ${museumFaqListHtml(faqs, headingOrder, boatLinks(museumHull(m)))}
               <div id="tours">${videosHtml}</div>
             </div>
           </div>`;
@@ -1937,7 +1950,7 @@
             ${pages.length
               ? renderTopPages(pages, m.id)
               : '<p style="color:#8b949e">No pages yet for this boat.</p>'}
-            ${museumFaqListHtml(faqs, headingOrder)}
+            ${museumFaqListHtml(faqs, headingOrder, boatLinks(museumHull(m)))}
             ${museumVideosHtml(videos)}
           </div>
         </div>`;
