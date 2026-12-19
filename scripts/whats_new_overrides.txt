@@ -63,3 +63,4 @@ hide 05df8be Ignore a local trash file; maintenance, not visitor news.
 hide 82ccd0c Category delete guard; editing tool, not visitor news.
 say 7c1a148 Tables in answers are easier to read: they slide sideways on a phone, show their lines on the museum pages, and read row by row in Ask the Docent.
 hide 4607f80 A heading for the Pampanito records; announced with the load.
+hide 2de393e Links on Pampanito's page; announced with the load.
