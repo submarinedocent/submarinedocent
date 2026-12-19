@@ -61,3 +61,5 @@ hide 621494f Draft rule on accept and a delete warning; editing tools, not visit
 hide 8ab3135 Seed refresh leaves drafts out; maintenance, not visitor news.
 hide 05df8be Ignore a local trash file; maintenance, not visitor news.
 hide 82ccd0c Category delete guard; editing tool, not visitor news.
+say 7c1a148 Tables in answers are easier to read: they slide sideways on a phone, show their lines on the museum pages, and read row by row in Ask the Docent.
+hide 4607f80 A heading for the Pampanito records; announced with the load.
