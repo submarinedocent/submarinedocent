@@ -142,7 +142,7 @@ def main():
     check("/api/boats gives Pampanito's heading order",
           boats.get("SS-383", {}).get("heading_order") == [
               "Building and naming", "War patrols", "Third war patrol: attacks and rescue",
-              "The crew", "After the war", "The boat herself"],
+              "Aboard with the 73 survivors", "The crew", "After the war", "The boat herself"],
           str(boats.get("SS-383", {}).get("heading_order")))
     check("a boat without a list gives an empty one", boats.get("SS-224", {}).get("heading_order") == [])
 

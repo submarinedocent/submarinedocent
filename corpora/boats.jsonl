@@ -75,7 +75,7 @@
 {"hull": "SS-361", "name": "USS Golet"}
 {"hull": "SS-369", "name": "USS Kete"}
 {"hull": "SS-371", "name": "USS Lagarto"}
-{"hull": "SS-383", "name": "USS Pampanito", "description": "Balao-class Fleet Submarine", "heading_order": ["Building and naming", "War patrols", "Third war patrol: attacks and rescue", "The crew", "After the war", "The boat herself"]}
+{"hull": "SS-383", "name": "USS Pampanito", "description": "Balao-class Fleet Submarine", "heading_order": ["Building and naming", "War patrols", "Third war patrol: attacks and rescue", "Aboard with the 73 survivors", "The crew", "After the war", "The boat herself"]}
 {"hull": "SS-394", "name": "USS Razorback", "description": "Balao-class Fleet Submarine"}
 {"hull": "SS-415", "name": "USS Stickleback"}
 {"hull": "SS-423", "name": "USS Torsk", "description": "Tench-class Fleet Submarine"}
