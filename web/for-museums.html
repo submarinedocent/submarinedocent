@@ -149,6 +149,8 @@
     }
 
     .offer a.btn-secondary-sd:hover { background: #1a2333; color: #ffd65a; }
+
+    .film-block { margin-top: 32px; }
   </style>
 </head>
 
@@ -167,6 +169,13 @@
       <div class="actions">
         <a class="btn-primary-sd" href="/cobia">See an example: USS Cobia</a>
         <a class="btn-secondary-sd" href="mailto:irving@submarinedocent.org?subject=Our%20submarine%20on%20submarinedocent.org">Talk to us</a>
+      </div>
+
+      <!-- Nothing here loads from YouTube but a thumbnail until it is clicked;
+           see /web/site-video-player.js. -->
+      <div class="film-block" data-site-video-group hidden>
+        <p>See the site in use aboard USS Pampanito, in a film by Anthropic.</p>
+        <div data-site-video="film"></div>
       </div>
     </section>
 
@@ -248,6 +257,8 @@
 
   </main>
 
+  <script src="/web/site-videos.js"></script>
+  <script src="/web/site-video-player.js"></script>
   <script src="/web/site-footer.js"></script>
   <script src="/web/site-header.js"></script>
   <script>
