@@ -206,11 +206,49 @@
 
     .credit { font-size: 0.78rem; opacity: 0.65; }
 
-    /* ── Film ── */
-    .film { margin: 24px auto 0; max-width: 520px; }
-    .film-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; }
-    .film-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-    .film figcaption { margin-top: 8px; font-size: 0.9rem; opacity: 0.85; }
+    /* ── Intro video, in place of the spoken welcome once it has an ID ── */
+    .intro-btn {
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .intro-btn:focus-visible { outline: 3px solid #ffc107; outline-offset: 8px; border-radius: 6px; }
+    .intro-btn:hover .play-btn { background: rgba(255, 255, 255, 0.15); }
+
+    .intro-dialog {
+      width: min(960px, 94vw);
+      max-width: none;
+      padding: 0;
+      border: 0;
+      border-radius: 14px;
+      background: #0a0f1a;
+      color: #fff;
+      overflow: hidden;
+    }
+
+    .intro-dialog::backdrop { background: rgba(0, 0, 0, 0.8); }
+    .intro-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 18px; }
+    .intro-bar h2 { margin: 0; font-size: 1rem; }
+
+    .intro-close {
+      padding: 8px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      border-radius: 8px;
+      background: transparent;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .intro-close:focus-visible { outline: 3px solid #ffc107; outline-offset: 2px; }
+    .intro-frame { position: relative; aspect-ratio: 16 / 9; max-height: 80vh; width: 100%; background: #000; }
+    .intro-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 
     .involve-callout { margin: 24px 0 0; font-size: 0.95rem; opacity: 0.92; }
     .involve-callout a { color: #ffd65a; text-underline-offset: 3px; }
@@ -284,7 +322,7 @@
          page that starts talking by itself is a page people close. The native
          player is replaced by one button so it does not dominate the page; the
          transcript is the accessibility text and how most people will read it. -->
-    <section class="voice" aria-label="Spoken welcome">
+    <section class="voice" id="spokenWelcome" aria-label="Spoken welcome">
       <div class="voice-row">
         <button class="play-btn" id="voicePlay" type="button" aria-label="Play the spoken welcome from Irving Greisman">
           <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" /></svg>
@@ -323,18 +361,21 @@
       </details>
     </section>
 
-    <!-- Anthropic's film, embedded from YouTube and never re-uploaded (Anthropic's
-         request). nocookie host, matching about.html and _video_payload(): the
-         standard host sets a cookie before the visitor has chosen to watch. -->
-    <figure class="film">
-      <div class="film-frame">
-        <iframe src="https://www.youtube-nocookie.com/embed/uw9atnMi6oE?rel=0" title="Inside an 83-year-old submarine"
-          loading="lazy"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
-      </div>
-      <figcaption>Featured in a film by Anthropic.</figcaption>
-    </figure>
+    <!-- Takes the spoken welcome's place once the intro has an ID in
+         /web/site-videos.js. The recording and its transcript stay on About. -->
+    <section class="voice" id="introSlot" aria-label="Introduction" hidden>
+      <button class="intro-btn" id="introOpen" type="button" aria-haspopup="dialog">
+        <span class="voice-row">
+          <span class="play-btn" aria-hidden="true">
+            <svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" /></svg>
+          </span>
+          <span class="voice-text">
+            <span class="voice-title">Watch the intro</span>
+            <span class="voice-meta" id="introLength"></span>
+          </span>
+        </span>
+      </button>
+    </section>
 
     <p class="involve-callout">
       Help keep this project going. <a href="/web/get-involved.html">Get involved &rarr;</a>
@@ -342,8 +383,50 @@
   </main>
 
   <footer class="welcome-foot">
-    submarinedocent.org · <a href="/web/about.html">About this site</a>
+    submarinedocent.org · <a href="/web/about.html">About this site</a><span id="filmLink" hidden> ·
+      <a href="/web/about.html#how-built">Featured in a film by Anthropic</a></span>
   </footer>
+
+  <dialog class="intro-dialog" id="introDialog" aria-labelledby="introTitle">
+    <div class="intro-bar">
+      <h2 id="introTitle"></h2>
+      <button class="intro-close" id="introClose" type="button">Close</button>
+    </div>
+    <div class="intro-frame" id="introFrame"></div>
+  </dialog>
+
+  <script src="/web/site-videos.js"></script>
+  <script src="/web/site-video-player.js"></script>
+  <script>
+    (function () {
+      const $ = id => document.getElementById(id);
+      const { intro, film } = window.SITE_VIDEOS;
+      $('filmLink').hidden = !SiteVideoPlayer.has(film);
+      if (!SiteVideoPlayer.hasId(intro)) return;
+
+      $('spokenWelcome').hidden = true;
+      $('introSlot').hidden = false;
+      $('introLength').textContent = intro.length || '';
+      $('introTitle').textContent = intro.title;
+
+      const dialog = $('introDialog');
+      $('introOpen').addEventListener('click', () => {
+        $('introFrame').replaceChildren(SiteVideoPlayer.iframe(intro));
+        dialog.showModal();
+        // Not the player: once focus is inside it, YouTube gets the Escape key.
+        $('introClose').focus();
+      });
+      $('introClose').addEventListener('click', () => dialog.close());
+      dialog.addEventListener('click', event => {
+        if (event.target === dialog) dialog.close();
+      });
+      // Every way of closing ends here. Removing the player stops the sound.
+      dialog.addEventListener('close', () => {
+        $('introFrame').replaceChildren();
+        $('introOpen').focus();
+      });
+    })();
+  </script>
 
   <script>
     (function () {
