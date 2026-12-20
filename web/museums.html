@@ -473,8 +473,25 @@
 
     .museum-body .faq-answer a[href] { color: #58a6ff; }
 
+    .museum-body .boat-byline { font-size: 14px; line-height: 1.7; margin: 14px 0; font-style: italic; color: #c9d1d9; }
     .museum-body .boat-links { font-size: 14px; line-height: 1.7; margin: 0 0 12px; }
     .museum-body .boat-links a { color: #58a6ff; }
+
+    /* The site's own note under an answer (a blockquote): set apart, because
+       the answer above it is in its author's words. */
+    .museum-body .faq-answer blockquote {
+      margin: 16px 0 0;
+      padding: 10px 14px;
+      border-left: 3px solid #d29922;
+      background: #1c2128;
+      border-radius: 0 6px 6px 0;
+    }
+
+    .museum-body .faq-answer blockquote p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.6;
+    }
 
     /* Tables as on faqs.html, in this page's colours. */
     .museum-body .faq-answer table {
@@ -1615,6 +1632,12 @@
       return ((boatsByHull && boatsByHull.get(hull)) || {}).links || [];
     }
 
+    // Who wrote this boat's answers (corpora/boats.jsonl), or ''.
+    function boatBylineHtml(hull) {
+      const byline = ((boatsByHull && boatsByHull.get(hull)) || {}).byline;
+      return byline ? `<p class="boat-byline">${esc(byline)}</p>` : '';
+    }
+
     async function fetchFaqs(query) {
       const res = await fetch(`/api/faqs?${query}`);
       if (!res.ok) return [];
@@ -1915,6 +1938,7 @@
           ${museumProfileHtml(m, { questions: Boolean(askHtml), tours: Boolean(videosHtml) })}
           <div class="museum-card mp-below">
             <div class="museum-body">
+              ${boatBylineHtml(museumHull(m))}
               <div id="questions">${askHtml}</div>
               ${renderMuseumArticles(m.id)}
               ${pages.length ? renderTopPages(pages, m.id) : ''}
@@ -1942,6 +1966,7 @@
                 ${m.designation ? `<div class="designation">${esc(m.designation)}</div>` : ''}
                 ${m.location ? `<div class="designation">${esc(m.location)}</div>` : ''}
                 ${m.description ? `<p>${esc(m.description)}</p>` : ''}
+                ${boatBylineHtml(museumHull(m))}
               </div>
               ${museumHeaderImageHtml(m)}
             </div>

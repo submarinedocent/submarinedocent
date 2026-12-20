@@ -5143,6 +5143,9 @@ def public_boats():
          # link is listed even before any record carries it, so the page it
          # links to always has a way in.
          "links": [l for l in (b.get("links") or []) if str(l.get("url") or "").startswith("/")],
+         # Who wrote this boat's answers, shown at the top of its museum page
+         # and boat view.  Set in corpora/boats.jsonl.
+         "byline": " ".join(str(b.get("byline") or "").split()),
          # The order of this boat's headings on its museum page and the FAQ
          # page's boat view (web/faq-headings.js); headings not listed follow
          # it, and "Other questions" is always last.  Set in corpora/boats.jsonl.

@@ -130,6 +130,11 @@
       margin-left: 8px;
     }
 
+    #boat-filter-bar .boat-byline {
+      margin-top: 6px;
+      font-style: italic;
+    }
+
     #boat-filter-bar .boat-links {
       margin-top: 6px;
     }
@@ -935,6 +940,22 @@
       margin-top: 12px;
       font-size: 14px;
       color: #444d56;
+    }
+
+    /* The site's own note under an answer (a blockquote): set apart, because
+       the answer above it is in its author's words. */
+    .faq-answer blockquote {
+      margin: 16px 0 0;
+      padding: 10px 14px;
+      border-left: 3px solid #b08800;
+      background: #fbf7ea;
+      border-radius: 0 6px 6px 0;
+    }
+
+    .faq-answer blockquote p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.6;
     }
 
     .faq-answer td,
@@ -1965,10 +1986,12 @@
         return;
       }
       const boat = boatsWithRecords().find(b => b.hull === activeBoat);
+      const byline = (boatInfo.get(activeBoat) || {}).byline;
       const links = ((boatInfo.get(activeBoat) || {}).links || [])
         .map(l => `<a href="${escHtml(l.url)}">${escHtml(l.label)}</a>`).join(' · ');
       bar.innerHTML = `Showing records about <strong>${escHtml(boat ? boat.name : activeBoat)}</strong>
         <button type="button" id="btn-clear-boat">Show all boats</button>
+        ${byline ? `<div class="boat-byline">${escHtml(byline)}</div>` : ''}
         ${links ? `<div class="boat-links">Also: ${links}</div>` : ''}`;
       bar.style.display = 'block';
       document.getElementById('btn-clear-boat').addEventListener('click', () => {
