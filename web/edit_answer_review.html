@@ -200,8 +200,11 @@
     }
 
     const OUTCOME = {
-      manual: 'an answer from the 1946 manual', fallback: 'no answer (the floor refused it)',
-      refusal: 'no answer (nothing matched)', short_query: 'a prompt to ask in full',
+      // Since 20 December 2026 every unanswered question shows "fallback": the
+      // offer to pass it to the historians.  manual and refusal appear only on
+      // questions asked before then.
+      manual: 'an answer from the 1946 manual (before 20 Dec 2026)', fallback: 'no answer: the offer to pass it to the historians',
+      refusal: 'no answer (nothing matched, before 20 Dec 2026)', short_query: 'a prompt to ask in full',
     };
     const CATEGORY = {
       wrong_answer: 'wrong answer', no_answer: 'no answer', partial_answer: 'partial answer',

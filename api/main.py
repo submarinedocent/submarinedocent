@@ -1255,6 +1255,20 @@ SUB_LOSSES = load_jsonl(SUB_LOSSES_PATH)
 # nothing else can.
 FLEETSUB_MANUAL_WEIGHT = float(os.getenv("FLEETSUB_MANUAL_WEIGHT", "0.5"))
 
+# The manual no longer answers visitors (Irving, 20 December 2026): of the
+# four questions it answered between October and December, none was answered
+# well ("Was it noisy?" got a distilling plant's noisy compressor).  A question
+# no record answers now gets FALLBACK_ANSWER, and the docents see it in the log.
+# MANUAL_ANSWERS=1 restores the old behaviour.  Admins can still search the
+# manual at /admin/manual-search.
+#
+# The manual is still searched, and still ranks: when it comes first, no
+# record answers well enough.  Taking it out of the search was measured on
+# 20 December 2026 and rejected: 7 of the 9 logged questions it had answered
+# then went to an unrelated record ("How loud was it?" to "What happened to
+# the USS Pampanito?").  So it ranks as before and /ask shows the fallback.
+MANUAL_ANSWERS = os.getenv("MANUAL_ANSWERS", "0").strip().lower() in ("1", "true", "yes", "on")
+
 # Submarine Losses WWII corpus — memorial/historical reference.  Small corpus
 # (9 chunks: dedication, introduction, notes, lost-sub list).  Weighted same as
 # fleet manual since it's primary-source government text, not docent narration.
@@ -2832,6 +2846,7 @@ def retrieve(
     top_k: int = 8,
     museum_id: str = "",
     diag: Optional[Dict[str, Any]] = None,
+    manual_only: bool = False,
 ) -> List[Hit]:
     """
     Local demo retriever:
@@ -2843,6 +2858,9 @@ def retrieve(
 
     When the floor below refuses the question, `diag` (if given) receives the
     record that would have answered, its score and the unexplained weight.
+
+    manual_only searches the 1946 manual alone, with no floor, for
+    /admin/manual-search.
     """
     question_text = _question_part(question_text)
     q_tokens = tokenize(question_text, keep_soft=False) or tokenize(question_text)
@@ -3019,6 +3037,11 @@ def retrieve(
                 effective_weight *= 1.5
 
             hits.append((s * effective_weight, ch, source_id))
+
+    if manual_only:
+        add_hits(FLEETSUB_MANUAL, "fleetsub_manual", weight=1.0, compartment_filter=False)
+        hits.sort(key=lambda x: x[0], reverse=True)
+        return hits[:top_k]
 
     # FAQ (global)
     add_hits(FAQ, "dieselsubs_faq", weight=1.2, compartment_filter=False)
@@ -7178,6 +7201,21 @@ async def update_whisper_prompt(request: Request):
 # API endpoint
 # ------------------------------------------------------------
 
+@app.get("/admin/manual-search")
+def admin_manual_search(q: str = "", k: int = 10):
+    """Search the 1946 Fleet Type Submarine manual, for docents writing answers.
+
+    The manual stopped answering visitors on 20 December 2026; this keeps it
+    searchable for admins.  Read-only.
+    """
+    q = q.strip()[:500]
+    if not q:
+        raise HTTPException(status_code=400, detail="q is required")
+    hits = retrieve(question_text=q, compartment_id="", top_k=max(1, min(int(k), 50)), manual_only=True)
+    return [{"chunk_id": ch.get("chunk_id"), "manual": ch.get("manual"), "score": round(score, 2),
+             "text": chunk_display_text(ch)[:1200]} for score, ch, _ in hits]
+
+
 @app.post("/ask")
 def ask(request: Request, payload: dict):
     _rate_check(request, "ask", RATE_DETAIL_ASK)
@@ -7239,8 +7277,38 @@ def ask(request: Request, payload: dict):
         )
         synth_question = _question_part(question)
 
+    # Every way of not answering gives the visitor one message, FALLBACK_ANSWER,
+    # which the Ask page also plays as nothits.mp3 and follows with an offer to
+    # pass the question on.  The log names it "fallback" with the reason:
+    #   floor     the floor judged the nearest record not an answer
+    #   no_match  nothing matched, or the only match could not answer
+    #   manual    the 1946 manual ranked first (MANUAL_ANSWERS off)
+    # Until 20 December 2026 a no_match showed "I don't have that detail..."
+    # while the page played the fallback recording, and was logged "refusal".
+    fallback_reason = None
     if diag:
-        # The floor refused it: say so plainly, and the log tells the docents.
+        fallback_reason = "floor"
+    elif not hits:
+        fallback_reason = "no_match"
+    else:
+        if USE_LLM:
+            # Later: replace synthesize_openai_stub with a real OpenAI call.
+            result = synthesize_openai_stub(
+                question_text=synth_question,
+                hits=hits,
+                compartment_id=compartment,
+                playhead_time_ms=playhead_time_ms
+            )
+        else:
+            result = synthesize_extractive(question_text=synth_question, hits=hits)
+        cite = (result.get("citations") or [{}])[0]
+        if (result.get("refusal") or {}).get("is_refusal"):
+            fallback_reason = "no_match"
+        elif (not MANUAL_ANSWERS and not result.get("faq_id")
+              and cite.get("source_id") == "fleetsub_manual"):
+            fallback_reason = "manual"
+            diag = {"top_id": cite.get("chunk_id")}
+    if fallback_reason:
         result = {
             "answer_mode": payload.get("answer_mode", "standard") or "standard",
             "answer_short": FALLBACK_ANSWER,
@@ -7250,45 +7318,21 @@ def ask(request: Request, payload: dict):
             "followups": [],
             "refusal": {"is_refusal": True, "reason": "fallback"},
         }
-    elif not hits:
-        result = {
-            "answer_mode": payload.get("answer_mode", "standard") or "standard",
-            "answer_short": NO_SOURCE_ANSWER,
-            "answer_deep": None,
-            "what_you_are_seeing": None,
-            "citations": [],
-            "followups": [
-                "Which compartment are you in (or which tour section are you listening to)?",
-                "Are you asking about a particular boat, or WWII fleet submarines in general?"
-            ],
-            "refusal": {"is_refusal": True, "reason": "no_source"},
-        }
-    elif USE_LLM:
-        # Later: replace synthesize_openai_stub with a real OpenAI call.
-        result = synthesize_openai_stub(
-            question_text=synth_question,
-            hits=hits,
-            compartment_id=compartment,
-            playhead_time_ms=playhead_time_ms
-        )
-    else:
-        result = synthesize_extractive(question_text=synth_question, hits=hits)
 
     if request.headers.get("x-subdocent-test") != "1":
         # Until 6 October 2026 any answer without an faq_id was logged as a
         # refusal, so answers quoted from the manual read as refusals.
-        if diag:
-            _append_ask_log(question, "fallback", museum_id, {**diag, "via": via})
-        elif (result.get("refusal") or {}).get("is_refusal"):
-            _append_ask_log(question, "refusal", museum_id, {"via": via})
+        if fallback_reason:
+            _append_ask_log(question, "fallback", museum_id,
+                            {**diag, "reason": fallback_reason, "via": via})
         elif result.get("faq_id"):
             _append_ask_log(question, result.get("faq_id"), museum_id, {"via": via})
         else:
             # No record answered, so the text was assembled from the
-            # question's words (manual sentences, a second source appended)
-            # and cannot be rebuilt from an id later: keep what was said.  A
-            # record's answer is its own text, the same for every question, so
-            # those lines carry only the id.
+            # question's words (a losses-report passage, a second source
+            # appended) and cannot be rebuilt from an id later: keep what was
+            # said.  A record's answer is its own text, the same for every
+            # question, so those lines carry only the id.
             cite = (result.get("citations") or [{}])[0]
             _append_ask_log(question, None, museum_id, {"source_id": cite.get("chunk_id"), "via": via,
                                                         "answer": result.get("answer_short") or ""})
