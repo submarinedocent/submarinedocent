@@ -62,3 +62,4 @@ hide 621494f Draft rule on accept and a delete warning; editing tools, not visit
 hide 8ab3135 Seed refresh leaves drafts out; maintenance, not visitor news.
 hide 05df8be Ignore a local trash file; maintenance, not visitor news.
 hide 82ccd0c Category delete guard; editing tool, not visitor news.
+say 7f6d594 Ask the Docent no longer quotes the 1946 Navy manual. When none of our answers fits your question, it offers to pass it to our historians.
