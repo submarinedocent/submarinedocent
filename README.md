@@ -54,6 +54,9 @@ configuration. Four corpora are searched at once and weighted so that the
 answers written for this project outrank the reference material: the FAQ
 corpus at 1.2, short answers at 0.8, and the two 1946 Navy publications at 0.5,
 because primary sources should fill gaps rather than displace a written answer.
+The manual is ranked but does not answer visitors: when it comes first, no
+written answer fits, and the visitor is offered to have the question passed to
+the historians.
 **The FAQ corpus is the source of truth** — when an answer is wrong, the fix is
 almost always a corpus record, not a code change.
 
@@ -249,6 +252,7 @@ source answers a question.
 - `BM25_B` (0.3) — length normalisation. Low on purpose: chunk length here reflects the kind of content, not verbosity.
 - `EXACT_TITLE_BOOST` (20.0) — multiplier when a query matches an FAQ title outright.
 - `FLEETSUB_MANUAL_WEIGHT` (0.5) — weight of the Fleet Type Submarine manuals.
+- `MANUAL_ANSWERS` (off) — set to 1 to let the manual answer visitors again.
 - `SUB_LOSSES_WEIGHT` (0.5) — weight of the 1946 submarine losses report.
 
 ### Host and redirect config

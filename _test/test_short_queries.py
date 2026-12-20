@@ -30,6 +30,8 @@ def check(label, ok, detail=""):
 
 
 def main() -> int:
+    os.environ["ADMIN_USERNAME"] = "t"
+    os.environ["ADMIN_PASSWORD"] = "t"
     m = load_app()
     from fastapi.testclient import TestClient
     client = TestClient(m.app)
@@ -67,10 +69,27 @@ def main() -> int:
             d = ask(q)
             cites = [c.get("chunk_id", "") for c in d.get("citations") or []]
             check(f"{q!r} is not answered from the manual", not any(c.startswith("fsm_") for c in cites), repr(cites))
+        # The manual ranks for a full question but no longer answers visitors
+        # (20 December 2026): they get the fallback instead.
+        hits = m.retrieve(question_text="What is a drain pump for", compartment_id="", top_k=8)
+        check("a full question still ranks the manual first",
+              bool(hits) and str(hits[0][1].get("chunk_id", "")).startswith("fsm_"), repr(hits[:1]))
         d = ask("What is a drain pump for")
-        cites = [c.get("chunk_id", "") for c in d.get("citations") or []]
-        check("a full question may still be answered from the manual",
-              any(c.startswith("fsm_") for c in cites), repr(cites))
+        check("and the visitor gets the fallback, not the manual",
+              d.get("answer_short") == m.FALLBACK_ANSWER and not d.get("citations"), repr(d.get("answer_short"))[:120])
+        saved_manual = m.MANUAL_ANSWERS
+        m.MANUAL_ANSWERS = True
+        try:
+            d = ask("What is a drain pump for")
+            cites = [c.get("chunk_id", "") for c in d.get("citations") or []]
+            check("MANUAL_ANSWERS=1 restores manual answers", any(c.startswith("fsm_") for c in cites), repr(cites))
+        finally:
+            m.MANUAL_ANSWERS = saved_manual
+        found = client.get("/admin/manual-search", params={"q": "drain pump"}, auth=("t", "t"))
+        rows = found.json() if found.status_code == 200 else []
+        check("admins can still search the manual",
+              bool(rows) and all(str(r["chunk_id"]).startswith("fsm_") for r in rows), f"{found.status_code} {rows[:1]}")
+        check("the manual search is admin only", client.get("/admin/manual-search", params={"q": "drain pump"}).status_code == 401)
     finally:
         m.SHORT_QUERY_PROMPT = saved
 
