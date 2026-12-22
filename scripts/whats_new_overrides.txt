@@ -67,3 +67,4 @@ say 7c1a148 Tables in answers are easier to read: they slide sideways on a phone
 hide 4607f80 A heading for the Pampanito records; announced with the load.
 hide 2de393e Links on Pampanito's page; announced with the load.
 hide 0023db3 Byline on Pampanito's pages and the style for site notes; announced with the load.
+hide 3b61db5 Trash put-back for records deleted before the Trash; editing tool, not visitor news.

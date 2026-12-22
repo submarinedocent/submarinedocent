@@ -6373,6 +6373,50 @@ def list_faq_trash():
     return sorted(out, key=lambda r: r["deleted_at"], reverse=True)
 
 
+@app.post("/admin/faq-trash")
+async def put_back_in_trash(request: Request):
+    """Put saved copies of deleted records into the Trash, as hidden drafts.
+
+    For records deleted before the Trash existed (30 on 15 December 2026):
+    once in the Trash, the ordinary restore brings each back with its own ID,
+    still a draft, and one ordinary save sets its text and publishes it, so a
+    visitor never sees the saved text.  Body: {"records": [record, ...]}.
+
+    Only an ID that was issued before (below the next number), is not on the
+    site and is not already in the Trash is accepted; all or nothing.
+    """
+    body = await request.json()
+    records = body.get("records") if isinstance(body, dict) else None
+    if not isinstance(records, list) or not records:
+        raise HTTPException(status_code=400, detail="records must be a non-empty list")
+    with _faq_write_lock:
+        trash = _trash_load()
+        in_trash = {e.get("chunk_id") for e in trash}
+        in_use = {e.get("chunk_id") for e in FAQ_ALL}
+        next_number = _next_faq_number()
+        now = _trash_dt.datetime.now(_trash_dt.timezone.utc).isoformat(timespec="seconds")
+        incoming, seen = [], set()
+        for rec in records:
+            cid = str((rec or {}).get("chunk_id") or "") if isinstance(rec, dict) else ""
+            m = re.fullmatch(r"faq_(\d+)", cid)
+            if not m:
+                raise HTTPException(status_code=400, detail=f"{cid or 'a record'}: only faq_NNN records can be put back")
+            if cid in in_use or cid in in_trash or cid in seen:
+                raise HTTPException(status_code=409, detail=f"{cid} is on the site or already in the Trash; nothing was added")
+            if int(m.group(1)) >= next_number:
+                raise HTTPException(status_code=400, detail=f"{cid} was never issued; nothing was added")
+            if not str(rec.get("title") or "").strip() or not str(rec.get("text") or "").strip():
+                raise HTTPException(status_code=400, detail=f"{cid}: title and text are required")
+            seen.add(cid)
+            entry = json.loads(json.dumps(rec))
+            entry["draft"] = True   # restored hidden; published only by a later save
+            entry["deleted_at"] = now
+            entry.pop("deleted_by", None)
+            incoming.append(entry)
+        _trash_write(trash + incoming)
+    return {"status": "in_trash", "chunk_ids": [e["chunk_id"] for e in incoming]}
+
+
 @app.post("/admin/faq-trash/{chunk_id}/restore")
 def restore_faq(chunk_id: str):
     """Put a deleted record back exactly as it was, with its own ID.
