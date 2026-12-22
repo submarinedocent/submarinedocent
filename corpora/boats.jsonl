@@ -75,7 +75,7 @@
 {"hull": "SS-361", "name": "USS Golet"}
 {"hull": "SS-369", "name": "USS Kete"}
 {"hull": "SS-371", "name": "USS Lagarto"}
-{"hull": "SS-383", "name": "USS Pampanito", "description": "Balao-class Fleet Submarine", "heading_order": ["Building and naming", "War patrols", "Third war patrol: attacks and rescue", "The crew", "After the war", "The boat herself"]}
+{"hull": "SS-383", "name": "USS Pampanito", "description": "Balao-class Fleet Submarine", "byline": "Written by Dwight Naset, docent aboard USS Pampanito.", "heading_order": ["Building and naming", "War patrols", "Third war patrol: attacks and rescue", "Aboard with the 73 survivors", "The crew", "After the war", "The boat herself"], "links": [{"url": "/web/faqs.html?q=How%20were%20submarines%20hull%20numbers%20assigned%3F", "label": "How hull numbers were assigned"}, {"url": "/web/faqs.html?q=How%20much%20did%20these%20submarines%20cost%3F", "label": "What these submarines cost"}, {"url": "/web/faqs.html?q=How%20large%20were%20U.%20S.", "label": "How large they were"}, {"url": "/web/faqs.html?q=How%20fast%20could%20these%20boats%20go%3F", "label": "How fast they could go"}]}
 {"hull": "SS-394", "name": "USS Razorback", "description": "Balao-class Fleet Submarine"}
 {"hull": "SS-415", "name": "USS Stickleback"}
 {"hull": "SS-423", "name": "USS Torsk", "description": "Tench-class Fleet Submarine"}
