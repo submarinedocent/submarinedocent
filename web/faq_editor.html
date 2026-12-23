@@ -315,6 +315,73 @@
       padding-left: 11px;
     }
 
+    /* A record with unsaved changes says so on its row, beside its ID and in
+       the tab title: the status line by Save is below the fold on a long answer. */
+    .entry-item.selected.unsaved {
+      border-left-color: #d29922;
+    }
+
+    .entry-item.unsaved .entry-id::after {
+      content: " \00b7  unsaved changes";
+      color: #e3b341;
+    }
+
+    .unsaved-pill {
+      background: rgba(210, 153, 34, 0.12);
+      border: 1px solid rgba(210, 153, 34, 0.5);
+      border-radius: 10px;
+      color: #e3b341;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 8px;
+    }
+
+    .unsaved-pill[hidden] {
+      display: none;
+    }
+
+    /* ---- Leave with unsaved changes ---- */
+    #leave-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      z-index: 400;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #leave-backdrop.open {
+      display: flex;
+    }
+
+    #leave-modal {
+      background: #161b22;
+      border: 1px solid #d29922;
+      border-radius: 10px;
+      max-width: 520px;
+      width: calc(100% - 48px);
+      padding: 24px 28px;
+    }
+
+    #leave-modal h2 {
+      font-size: 17px;
+      margin: 0 0 10px;
+    }
+
+    #leave-modal p {
+      color: #c9d1d9;
+      font-size: 14px;
+      line-height: 1.5;
+      margin: 0 0 18px;
+    }
+
+    #leave-modal .leave-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
     .prefix-badge {
       font-size: 10px;
       font-weight: 700;
@@ -812,6 +879,18 @@
   </header>
 
   <!-- Help modal -->
+  <div id="leave-backdrop">
+    <div id="leave-modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-heading" aria-describedby="leave-text">
+      <h2 id="leave-heading">Save your changes first?</h2>
+      <p id="leave-text"></p>
+      <div class="leave-buttons">
+        <button type="button" class="btn btn-save" id="leave-save">Save, then continue</button>
+        <button type="button" class="btn btn-delete" id="leave-discard">Discard my changes</button>
+        <button type="button" class="btn btn-discard" id="leave-stay">Keep editing</button>
+      </div>
+    </div>
+  </div>
+
   <div id="help-backdrop">
     <div id="help-modal" role="dialog" aria-modal="true" aria-label="Help">
       <button id="help-close" aria-label="Close help">&times;</button>
@@ -886,7 +965,10 @@
       <ul>
         <li>Use the <strong>faq_</strong> filter to see only the main curated entries.</li>
         <li>The stats bar (top right) shows how many entries match the current filter.</li>
-        <li>If you navigate away with unsaved changes, the browser will warn you.</li>
+        <li>While a record has unsaved changes, it is marked <strong>Unsaved changes</strong> beside its ID, on its row
+          in the list, and with a dot in the browser tab's title.</li>
+        <li>If you open another record, start a new one or open the Trash with unsaved changes, the editor asks
+          whether to save them first, discard them, or keep editing. Closing or reloading the tab also warns you.</li>
         <li>To promote a <code>pam_</code>, <code>der_</code>, or <code>fix_</code> entry to <code>faq_NNN</code>, use
           the <strong><a href="/web/review.html" style="color:#58a6ff">FAQ Review</a></strong> tool.</li>
         <li>To see the public FAQ page (which replaced dieselsubs.com), visit <strong><a href="/web/faqs.html"
@@ -941,7 +1023,57 @@
     let filtered = [];
     let selected = null;   // entry object being edited; null when composing a new FAQ
     let isNew = false;
-    let dirty = false;
+    let dirty = false;     // set only through setDirty, which keeps the markers in step
+    const baseTitle = document.title;
+    function setDirty(v) {
+      dirty = Boolean(v);
+      const pill = document.getElementById('unsaved-pill');
+      if (pill) pill.hidden = !dirty;
+      document.querySelectorAll('.entry-item.selected').forEach(el => el.classList.toggle('unsaved', dirty));
+      document.title = dirty ? `\u2022 ${baseTitle}` : baseTitle;
+    }
+
+    // With unsaved changes, opening something else asks first.  A page dialog,
+    // not confirm(): the browser's OK button would mean "discard", and OK is
+    // the button people press to move on.  Resolves true when it is safe to go.
+    function askLeave() {
+      return new Promise(resolve => {
+        const back = document.getElementById('leave-backdrop');
+        const titleEl = document.getElementById('edit-title');
+        const name = titleEl && titleEl.value.trim();
+        document.getElementById('leave-text').textContent = name
+          ? `You have changed \u201c${name}\u201d and not saved it. If you continue without saving, the changes are lost.`
+          : 'You have changes here that are not saved. If you continue without saving, they are lost.';
+        const saveBtn = document.getElementById('leave-save');
+        saveBtn.disabled = saving;
+        const done = choice => {
+          back.classList.remove('open');
+          back.removeEventListener('click', onBack);
+          document.removeEventListener('keydown', onKey, true);
+          buttons.forEach(([el, fn]) => el.removeEventListener('click', fn));
+          resolve(choice);
+        };
+        const onBack = e => { if (e.target === back) done('stay'); };
+        const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); done('stay'); } };
+        const buttons = [
+          [saveBtn, () => done('save')],
+          [document.getElementById('leave-discard'), () => done('discard')],
+          [document.getElementById('leave-stay'), () => done('stay')],
+        ];
+        buttons.forEach(([el, fn]) => el.addEventListener('click', fn));
+        back.addEventListener('click', onBack);
+        document.addEventListener('keydown', onKey, true);
+        back.classList.add('open');
+        document.getElementById('leave-stay').focus();
+      });
+    }
+    async function okToLeave() {
+      if (!dirty) return true;
+      const choice = await askLeave();
+      if (choice === 'discard') return true;
+      if (choice === 'save') return (await saveEntry()) === true;
+      return false;
+    }
     let activePrefix = 'all';
     let searchVal = '';
 
@@ -1079,8 +1211,8 @@
         const prefix = (e.chunk_id || '').split('_')[0];
         const badgeClass = ['faq', 'der', 'pam', 'fix'].includes(prefix) ? `badge-${prefix}` : 'badge-unk';
         const div = document.createElement('div');
-        div.className = 'entry-item' +
-          (selected && !isNew && e.chunk_id === selected.chunk_id ? ' selected' : '');
+        const isOpen = selected && !isNew && e.chunk_id === selected.chunk_id;
+        div.className = 'entry-item' + (isOpen ? ' selected' : '') + (isOpen && dirty ? ' unsaved' : '');
         div.dataset.id = e.chunk_id;
         div.innerHTML = `
         <span class="prefix-badge ${badgeClass}">${esc(prefix)}</span>
@@ -1106,8 +1238,8 @@
       ep.innerHTML = `<div class="empty-msg"><h2>${esc(heading)}</h2><p>${esc(detail)}</p></div>`;
     }
     async function selectEntry(e) {
-      if (dirty && !confirm('You have unsaved changes. Discard them?')) return;
-      dirty = false;
+      if (!(await okToLeave())) return;
+      setDirty(false);
       const mine = ++openRequest;
       let fresh;
       try {
@@ -1139,12 +1271,12 @@
     }
 
     // ── New FAQ ─────────────────────────────────────────────────────────────────
-    document.getElementById('btn-new').addEventListener('click', () => {
-      if (dirty && !confirm('You have unsaved changes. Discard them?')) return;
+    document.getElementById('btn-new').addEventListener('click', async () => {
+      if (!(await okToLeave())) return;
       openRequest++;   // a record still loading must not replace the new form
       selected = null;
       isNew = true;
-      dirty = false;
+      setDirty(false);
       renderList();
       renderEdit('', '', null, '');
     });
@@ -1272,6 +1404,7 @@
         <span class="prefix-badge ${badgeClass}">${esc(prefix)}</span>
         <span id="edit-chunk-id">${chunkId ? esc(chunkId) : 'new faq_\u2026'}</span>
         <span id="draft-label" class="draft-label" style="display:none">Draft, not public</span>
+        <span id="unsaved-pill" class="unsaved-pill" hidden>Unsaved changes</span>
       </div>
       <div>
         <div class="field-label">Title / Question</div>
@@ -1433,7 +1566,7 @@
       document.getElementById('btn-save').addEventListener('click', saveEntry);
       document.getElementById('btn-discard').addEventListener('click', () => {
         if (!dirty || confirm('Discard unsaved changes?')) {
-          dirty = false;
+          setDirty(false);
           if (isNew) {
             isNew = false; selected = null;
             renderList();
@@ -1843,7 +1976,7 @@
     }
 
     function markEdited() {
-      dirty = true;
+      setDirty(true);
       editVersion++;
       if (saving) return;      // the save in progress sets the line when it ends
       resetSaveButton();
@@ -1865,8 +1998,9 @@
     }
     const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+    // Resolves true when the record is written and nothing was typed meanwhile.
     async function saveEntry() {
-      if (saving) return;
+      if (saving) return false;
       const title = document.getElementById('edit-title').value.trim();
       const text = (() => {
         if (isSourceMode()) {
@@ -1881,10 +2015,10 @@
       const draft = document.getElementById('edit-draft').checked;
       const phrasings = document.getElementById('edit-phrasings').value
         .split('\n').map(p => p.trim()).filter(Boolean);
-      if (!title) { setActionStatus('Title is required.', 'err'); return; }
-      if (!text) { setActionStatus('Answer HTML is required.', 'err'); return; }
+      if (!title) { setActionStatus('Title is required.', 'err'); return false; }
+      if (!text) { setActionStatus('Answer HTML is required.', 'err'); return false; }
       const video = videoPayload();
-      if (video === null) { setActionStatus('Start at: use minutes and seconds, like 1:25, or seconds, like 85.', 'err'); return; }
+      if (video === null) { setActionStatus('Start at: use minutes and seconds, like 1:25, or seconds, like 85.', 'err'); return false; }
       const startEdit = editVersion;
       const myPanel = panelVersion;
       const wasNew = isNew;
@@ -1921,7 +2055,7 @@
           const why = e instanceof TypeError ? 'the site could not be reached' : e.message;
           setActionStatus(`Not saved: ${why}. Your changes are still here.`, 'err');
         }
-        return;
+        return false;
       }
 
       // The server has written the record.  Refresh the list; the form is not redrawn.
@@ -1937,10 +2071,10 @@
       saving = false;
       const savedId = wasNew ? data.chunk_id : selected.chunk_id;
       const fresh = allFaqs.find(e => e.chunk_id === savedId);
-      if (myPanel !== panelVersion) { applyFilter(); return; }   // another record is open now
+      if (myPanel !== panelVersion) { applyFilter(); return true; }   // another record is open now
 
       const typedDuring = editVersion !== startEdit;
-      dirty = typedDuring;
+      setDirty(typedDuring);
       videoDirty = videoDirty && typedDuring;
       // selected holds what the server has, so Discard returns to the saved version.
       selected = fresh || Object.assign({}, wasNew ? {} : selected,
@@ -1958,11 +2092,12 @@
       if (typedDuring) {
         resetSaveButton();
         setActionStatus('Unsaved changes', 'unsaved');
-        return;
+        return false;
       }
       confirmSaveButton();
       const what = wasNew ? `Created ${savedId} at ${clock(savedAt)}` : `Saved at ${clock(savedAt)}`;
       setActionStatus(listOk ? what : `${what}. The list did not refresh; reload the page to see it there.`, 'ok');
+      return true;
     }
 
     // ── Trash ───────────────────────────────────────────────────────────────────
@@ -1998,9 +2133,9 @@
       });
     }
 
-    function showTrashed(t) {
-      if (dirty && !confirm('You have unsaved changes. Discard them?')) return;
-      selected = null; isNew = false; dirty = false; panelVersion++;
+    async function showTrashed(t) {
+      if (!(await okToLeave())) return;
+      selected = null; isNew = false; setDirty(false); panelVersion++;
       const ep = document.getElementById('edit-panel');
       ep.className = '';
       const when = t.deleted_at ? new Date(t.deleted_at).toLocaleString() : 'unknown';
@@ -2056,7 +2191,7 @@
         const res = await fetch(`${API}/admin/faq/${encodeURIComponent(selected.chunk_id)}`, { method: 'DELETE' });
         if (!res.ok) throw new Error((await res.json()).detail || `HTTP ${res.status}`);
         allFaqs = allFaqs.filter(e => e.chunk_id !== selected.chunk_id);
-        selected = null; dirty = false;
+        selected = null; setDirty(false);
         applyFilter();
         const ep = document.getElementById('edit-panel');
         ep.className = 'empty';
