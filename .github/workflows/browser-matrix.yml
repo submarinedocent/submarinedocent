@@ -61,3 +61,6 @@ jobs:
 
       - name: FAQ editor asks before unsaved changes are lost
         run: python _test/browser/faq_editor_unsaved.py --browser ${{ matrix.browser }}
+
+      - name: Categories editor asks before an unsaved FAQ edit is lost
+        run: python _test/browser/categories_unsaved.py --browser ${{ matrix.browser }}

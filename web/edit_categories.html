@@ -779,6 +779,65 @@
     .action-btn.add-faqs-btn:hover:not(:disabled) {
       background: #1a3d6b;
     }
+    /* Unsaved changes in the edit panel: a pill on the open FAQ, a dot in the
+       tab title, and a dialog before anything would drop them (23 Dec 2026). */
+    .unsaved-pill {
+      display: inline-block;
+      margin-left: 10px;
+      background: rgba(210, 153, 34, 0.12);
+      border: 1px solid rgba(210, 153, 34, 0.5);
+      border-radius: 10px;
+      color: #e3b341;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 8px;
+      vertical-align: middle;
+    }
+
+    .unsaved-pill[hidden] {
+      display: none;
+    }
+
+    #leave-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      z-index: 600;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #leave-backdrop.open {
+      display: flex;
+    }
+
+    #leave-modal {
+      background: #161b22;
+      border: 1px solid #d29922;
+      border-radius: 12px;
+      max-width: 520px;
+      width: calc(100% - 48px);
+      padding: 24px 28px;
+    }
+
+    #leave-modal h2 {
+      font-size: 17px;
+      margin: 0 0 10px;
+    }
+
+    #leave-modal p {
+      color: #c9d1d9;
+      font-size: 14px;
+      line-height: 1.5;
+      margin: 0 0 18px;
+    }
+
+    #leave-modal .leave-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
   </style>
 </head>
 
@@ -816,6 +875,7 @@
             <li>Change the <strong>Category name</strong> and click <strong>Save</strong>. Renaming also updates every FAQ assigned to it.</li>
             <li><strong>Reorder FAQs</strong> by dragging a FAQ by its name; the new order saves automatically.</li>
             <li>Click <strong>Edit</strong> on a FAQ to change its question and answer with the rich-text editor, then click <strong>Save</strong> — that one button saves both the category name and the open FAQ.</li>
+            <li>While the open FAQ or the category name has unsaved changes, the FAQ is marked <strong>Unsaved changes</strong> and the tab title starts with a dot. Opening another FAQ, deleting one, or closing the panel first asks whether to save, discard, or keep editing; closing or reloading the tab also warns you.</li>
           </ul>
         </li>
         <li><strong>Add Category</strong> adds a new, empty category at the bottom of the list.</li>
@@ -887,6 +947,18 @@
   </div>
 
   <!-- Edit Category modal -->
+  <div id="leave-backdrop">
+    <div id="leave-modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-heading" aria-describedby="leave-text">
+      <h2 id="leave-heading">Save your changes first?</h2>
+      <p id="leave-text"></p>
+      <div class="leave-buttons">
+        <button type="button" class="btn" id="leave-save">Save, then continue</button>
+        <button type="button" class="action-btn danger" id="leave-discard">Discard my changes</button>
+        <button type="button" class="action-btn" id="leave-stay">Keep editing</button>
+      </div>
+    </div>
+  </div>
+
   <div id="edit-category-backdrop" aria-hidden="true">
     <div id="edit-category-modal" role="dialog" aria-modal="true" aria-labelledby="edit-category-title">
       <button id="edit-category-close" type="button" aria-label="Close">&times;</button>
@@ -1280,7 +1352,7 @@
         if (faq.chunk_id === editingFaqId) {
           return `
             <div class="edit-faq-editor" data-id="${id}">
-              <label class="field-label">Question</label>
+              <label class="field-label">Question<span class="unsaved-pill" hidden>Unsaved changes</span></label>
               <input class="modal-input faq-edit-question" type="text" value="${escapeHtml(faq.title || '')}">
               <label class="field-label">Answer</label>
               <div class="rich-host faq-edit-host">
@@ -1307,11 +1379,85 @@
           const host = editor.querySelector('.faq-edit-host');
           const area = editor.querySelector('.faq-edit-area');
           area.innerHTML = faq.text || '';
+          // As drawn, so a change is anything that differs from this.
+          faqSnapshot = { id: faq.chunk_id, title: editor.querySelector('.faq-edit-question').value, html: area.innerHTML };
           wireRichToolbar(host);
           enableDocxDrop(host, area, document.getElementById('edit-category-name-status'));
         }
       }
     }
+
+    // ── Unsaved changes ─────────────────────────────────────────────────────
+    // Opening another FAQ, deleting one, or closing the panel redraws it, and
+    // used to drop an unsaved edit without a word (Dwight, 23 December 2026).
+    // A change is found by comparing with what was drawn, not by listening for
+    // typing: a Word file dropped on the answer and the toolbar change it too.
+    let faqSnapshot = null;
+    function openFaqState() {
+      if (!editingFaqId) return null;
+      const ed = document.querySelector(`#edit-category-faqs .edit-faq-editor[data-id="${CSS.escape(editingFaqId)}"]`);
+      if (!ed) return null;
+      return { title: ed.querySelector('.faq-edit-question').value, html: ed.querySelector('.faq-edit-area').innerHTML };
+    }
+    function editPanelDirty() {
+      if (!editCategoryTitle) return false;
+      if (document.getElementById('edit-category-name').value.trim() !== editCategoryTitle) return true;
+      const st = openFaqState();
+      return Boolean(st && faqSnapshot && faqSnapshot.id === editingFaqId &&
+                     (st.title !== faqSnapshot.title || st.html !== faqSnapshot.html));
+    }
+    const baseTitle = document.title;
+    function updateUnsavedMarker() {
+      const dirty = editPanelDirty();
+      document.querySelectorAll('#edit-category-faqs .unsaved-pill').forEach(el => { el.hidden = !dirty; });
+      document.title = dirty ? `\u2022 ${baseTitle}` : baseTitle;
+    }
+    // A page dialog, not confirm(): the browser's OK would mean "discard", and
+    // OK is the button people press to move on.
+    function askLeave() {
+      return new Promise(resolve => {
+        const back = document.getElementById('leave-backdrop');
+        const st = openFaqState();
+        const name = st && st.title.trim();
+        document.getElementById('leave-text').textContent = name
+          ? `You have changed \u201c${name}\u201d and not saved it. If you continue without saving, the changes are lost.`
+          : 'You have changes here that are not saved. If you continue without saving, they are lost.';
+        const saveBtn = document.getElementById('leave-save');
+        saveBtn.disabled = document.getElementById('edit-category-name-save').disabled;
+        const done = choice => {
+          back.classList.remove('open');
+          back.removeEventListener('click', onBack);
+          document.removeEventListener('keydown', onKey, true);
+          buttons.forEach(([el, fn]) => el.removeEventListener('click', fn));
+          resolve(choice);
+        };
+        const onBack = e => { if (e.target === back) done('stay'); };
+        const onKey = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); e.stopPropagation(); done('stay'); } };
+        const buttons = [
+          [saveBtn, () => done('save')],
+          [document.getElementById('leave-discard'), () => done('discard')],
+          [document.getElementById('leave-stay'), () => done('stay')],
+        ];
+        buttons.forEach(([el, fn]) => el.addEventListener('click', fn));
+        back.addEventListener('click', onBack);
+        document.addEventListener('keydown', onKey, true);
+        back.classList.add('open');
+        document.getElementById('leave-stay').focus();
+      });
+    }
+    async function okToLeave() {
+      if (!editPanelDirty()) return true;
+      const choice = await askLeave();
+      if (choice === 'discard') return true;
+      if (choice === 'save') return (await saveEditCategory()) === true;
+      return false;
+    }
+    async function requestCloseEditCategory() {
+      if (document.getElementById('leave-backdrop').classList.contains('open')) return;
+      if (!(await okToLeave())) return;
+      closeEditCategoryModal();
+    }
+    window.addEventListener('beforeunload', e => { if (editPanelDirty()) { e.preventDefault(); e.returnValue = ''; } });
 
     function openEditCategoryModal(title) {
       editCategoryTitle = title;
@@ -1331,6 +1477,8 @@
       backdrop.setAttribute('aria-hidden', 'true');
       editCategoryTitle = null;
       editingFaqId = null;
+      faqSnapshot = null;
+      updateUnsavedMarker();
     }
 
     // Single "Save" — persists the category name and, if a FAQ is open for
@@ -1340,7 +1488,7 @@
       const nextTitle = nameInput.value.trim();
       if (!nextTitle) {
         setEditStatus('edit-category-name-status', 'Category name cannot be blank.', 'err');
-        return;
+        return false;
       }
 
       // Capture the open FAQ editor's values before any reload/re-render.
@@ -1359,7 +1507,7 @@
       }
       if (faqEdit && (!faqEdit.question || !faqEdit.answerText)) {
         setEditStatus('edit-category-name-status', 'FAQ question and answer are both required.', 'err');
-        return;
+        return false;
       }
 
       const saveBtn = document.getElementById('edit-category-name-save');
@@ -1386,10 +1534,15 @@
         }
         await loadData();
         editingFaqId = null;
+        faqSnapshot = null;
         renderEditCategoryFaqs();
+        document.getElementById('edit-category-name').value = editCategoryTitle;
+        updateUnsavedMarker();
         setEditStatus('edit-category-name-status', 'Saved.', 'ok');
+        return true;
       } catch (error) {
         setEditStatus('edit-category-name-status', error.message, 'err');
+        return false;
       } finally {
         saveBtn.disabled = false;
       }
@@ -1433,16 +1586,20 @@
     const editFaqsEl = document.getElementById('edit-category-faqs');
 
     // Open the inline FAQ editor; saving is handled by the single "Save" button.
-    editFaqsEl.addEventListener('click', event => {
+    editFaqsEl.addEventListener('click', async event => {
       const delBtn = event.target.closest('.faq-delete');
       if (delBtn) {
+        // Deleting redraws the list, which would drop the open FAQ's edit.
+        if (!(await okToLeave())) return;
         deleteFaqFromCategory(delBtn.dataset.id, delBtn.dataset.title);
         return;
       }
       const openBtn = event.target.closest('.faq-edit-open');
       if (openBtn) {
+        if (!(await okToLeave())) return;
         editingFaqId = openBtn.dataset.id;
         renderEditCategoryFaqs();
+        updateUnsavedMarker();
         const field = editFaqsEl.querySelector(`.edit-faq-editor[data-id="${CSS.escape(editingFaqId)}"] .faq-edit-question`);
         if (field) {
           field.focus();
@@ -1514,12 +1671,14 @@
       saveFaqOrder();
     });
 
-    document.getElementById('edit-category-close').addEventListener('click', closeEditCategoryModal);
+    document.getElementById('edit-category-close').addEventListener('click', requestCloseEditCategory);
     document.getElementById('edit-category-backdrop').addEventListener('click', event => {
       if (event.target.id === 'edit-category-backdrop') {
-        closeEditCategoryModal();
+        requestCloseEditCategory();
       }
     });
+    ['input', 'keyup', 'click', 'drop', 'paste'].forEach(type =>
+      document.getElementById('edit-category-backdrop').addEventListener(type, () => setTimeout(updateUnsavedMarker, 0)));
     document.getElementById('edit-category-name-save').addEventListener('click', saveEditCategory);
     document.getElementById('edit-category-name').addEventListener('keydown', event => {
       if (event.key === 'Enter') {
@@ -1529,7 +1688,7 @@
     });
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && document.getElementById('edit-category-backdrop').classList.contains('open')) {
-        closeEditCategoryModal();
+        requestCloseEditCategory();
       }
     });
 
