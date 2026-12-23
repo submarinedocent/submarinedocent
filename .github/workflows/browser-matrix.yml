@@ -58,3 +58,6 @@ jobs:
 
       - name: FAQ editor paste keeps the words, not the styling
         run: python _test/browser/faq_editor_paste.py --browser ${{ matrix.browser }}
+
+      - name: FAQ editor asks before unsaved changes are lost
+        run: python _test/browser/faq_editor_unsaved.py --browser ${{ matrix.browser }}
