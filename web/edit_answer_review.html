@@ -104,7 +104,7 @@
     .pill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; font-weight: 400; }
     .pill.applied { background: rgba(63, 185, 80, 0.15); color: #56d364; }
     .pill.not_chosen, .pill.dismissed, .pill.undone { background: rgba(139, 148, 158, 0.15); color: #8b949e; }
-    .pill.resolved, .pill.editor { background: rgba(88, 166, 255, 0.15); color: #79c0ff; }
+    .pill.resolved, .pill.editor, .pill.already_applied, .pill.reopened { background: rgba(88, 166, 255, 0.15); color: #79c0ff; }
     .pill.over { background: rgba(187, 128, 9, 0.2); color: #e3b341; }
     .ar-empty { color: #8b949e; font-size: 14px; padding: 24px 0; }
     .ar-err { color: #ffa198; font-size: 13px; margin-top: 8px; }
@@ -210,7 +210,8 @@
       wrong_answer: 'wrong answer', no_answer: 'no answer', partial_answer: 'partial answer',
       typo: 'typo', wording: 'wording', factual: 'possible factual error',
     };
-    const STATUS = { applied: 'applied', not_chosen: 'not chosen', dismissed: 'dismissed', resolved: 'resolved' };
+    const STATUS = { applied: 'applied', not_chosen: 'not chosen', dismissed: 'dismissed', resolved: 'resolved',
+                     already_applied: 'already applied' };
     const TYPE = { point_to_faq: 'Point to a better FAQ', text_edit: 'Text edit', new_faq: 'New FAQ draft', factual: 'For the editor' };
 
     function got(item) {
@@ -280,6 +281,9 @@
       const kids = ['Applied to "', short(h.question), '": '];
       h.chosen.forEach((f, i) => kids.push(i ? '; ' : '', ...appliedParts(h, f)));
       kids.push('.');
+      if ((h.already_applied || []).length) kids.push(' ', optionWord(h.already_applied), numbers(p.order, h.already_applied), ' already in the record, closed as already applied.');
+      if ((h.twins || []).length) kids.push(' ', h.twins.length === 1 ? 'One matching text edit' : h.twins.length + ' matching text edits',
+        ' on this or other cards closed as already applied.');
       if (h.not_chosen.length) kids.push(' ', optionWord(h.not_chosen), numbers(p.order, h.not_chosen), ' closed as not chosen.');
       if ((h.left_open || []).length) kids.push(' ', optionWord(h.left_open), numbers(p.order, h.left_open), ' stay open on this card.');
       kids.push(' Undo is in ', tabLink('history', 'History'), '.');
@@ -301,7 +305,10 @@
         const mine = data.history.filter(h => h.item_id === id);
         if (mine.length > p.seen) {
           pending.delete(id);
-          if (mine[0].action === 'applied') confirmLine(id, 'open', p.index, () => appliedLine(mine[0], p));
+          const fresh = mine.slice(0, mine.length - p.seen);
+          const h = fresh.find(x => x.action === 'applied') || fresh[0];
+          if (h.action === 'applied') confirmLine(id, 'open', p.index, () => appliedLine(h, p));
+          else if (h.action === 'already_applied') confirmLine(id, 'open', p.index, () => alreadyLine(h));
           continue;
         }
         const item = data.open.find(x => x.id === id);
@@ -316,8 +323,16 @@
     }
 
     function resolvedLine(item, f, n, text) {
-      return el('div', { class: 'ar-done' }, 'Resolved option ', n, ' on "', short(item.question), '": the possible factual error in ',
-        faqLink(f.faq_id), ' (note: "', text, '"). The record of it is in ', tabLink('history', 'History'), '.');
+      return el('div', { class: 'ar-done' }, 'Resolved option ', n, ' on "', short(item.question), '": the ',
+        f.type === 'text_edit' ? 'text edit to ' : 'possible factual error in ',
+        faqLink(f.faq_id), ' (note: "', text, '"). ', f.type === 'text_edit' ? 'The record was not changed. ' : '',
+        'The record of it is in ', tabLink('history', 'History'), '.');
+    }
+
+    function alreadyLine(h) {
+      return el('div', { class: 'ar-done' }, 'Already in the record: "', short(h.question), '". ',
+        h.fixes.length === 1 ? 'The fix was' : h.fixes.length + ' fixes were', ' closed as already applied on ',
+        h.at.slice(0, 10), ', and nothing was changed. The record of it is in ', tabLink('history', 'History'), '.');
     }
 
     function undoneLine(h) {
@@ -356,6 +371,8 @@
       }
       if (f.reason) out.push(row('Why', f.reason));
       if (f.fits) out.push(el('div', { class: 'ar-note bad' }, 'No longer fits: ', f.fits));
+      if (f.already_applied) out.push(el('div', { class: 'ar-note info' },
+        'Already in the record. Apply closes it as already applied, with today\'s date, and changes nothing.'));
       if (f.draft && f.draft.exists && !f.draft.written) {
         out.push(el('div', { class: 'ar-note info' }, 'Draft ', el('code', {}, f.draft.chunk_id),
           ' is waiting for its answer in ', el('a', { href: '/web/review.html' }, 'FAQ Review'), '.'));
@@ -399,14 +416,16 @@
         onchange: e => { e.target.checked ? set.add(f.id) : set.delete(f.id); render(); }
       });
       const head = el('div', { class: 'ar-option-head' }, `Option ${n}: ${TYPE[f.type]} `,
-        f.status !== 'open' ? el('span', { class: 'pill ' + f.status }, STATUS[f.status] || f.status) :
+        f.status !== 'open' ? el('span', { class: 'pill ' + f.status }, (STATUS[f.status] || f.status) + (f.closed ? ' ' + f.closed : '')) :
           f.type === 'factual' ? el('span', { class: 'pill editor' }, 'no Apply') : null);
       const body = el('div', {}, head, ...fixDetail(item, f));
-      if (f.type === 'factual' && f.status === 'open') {
+      if ((f.type === 'factual' || f.type === 'text_edit') && f.status === 'open') {
         const key = item.id + ':resolve:' + f.id;
         if (forms.has(key)) {
-          const note = el('input', { style: 'width:100%', placeholder: 'What was found or done' });
-          body.append(el('div', { class: 'ar-form' }, el('label', {}, 'Resolve with a note'), note,
+          const note = el('input', { style: 'width:100%', placeholder: f.type === 'text_edit'
+            ? 'Why this edit is not needed, e.g. a valid variant spelling' : 'What was found or done' });
+          body.append(el('div', { class: 'ar-form' }, el('label', {}, f.type === 'text_edit'
+            ? 'Resolve with a note: closes this text edit without changing the record' : 'Resolve with a note'), note,
             el('div', { class: 'ar-actions' },
               el('button', {
                 class: 'ar-btn', onclick: () => {
@@ -428,7 +447,7 @@
       const out = {};
       for (const f of fixes) {
         const core = {};
-        for (const [k, v] of Object.entries(f)) if (!['id', 'status', 'category', 'reason', 'original'].includes(k)) core[k] = v;
+        for (const [k, v] of Object.entries(f)) if (!['id', 'status', 'category', 'reason', 'original', 'closed'].includes(k)) core[k] = v;
         out[f.id] = core;
       }
       return out;
@@ -442,6 +461,9 @@
       }
       if (c.state === 'no_longer_fits' || c.state === 'changed_during_check') {
         return el('div', { class: 'ar-note bad' }, 'Not applied: ', c.reason);
+      }
+      if (c.state === 'already_applied') {
+        return el('div', { class: 'ar-note info' }, `Option(s) ${optionNumbers(item, c.fix_ids)} already in the record: closed as already applied, nothing changed.`);
       }
       if (c.state === 'failed') return el('div', { class: 'ar-note bad' }, 'Not applied: ', c.error || 'the check failed');
       if (c.state !== 'moves') return null;

@@ -332,6 +332,83 @@ def main():
     apply(item, by="IG", fix_ids=["f1"])
     check("and Apply writes nothing", wait(item)["check"]["state"] == "no_longer_fits", card(item)["check"])
 
+    # ── The same change twice, a change already made, and Resolve on a text edit ──
+    # One word of faq_1326, outside quoted material, edited two ways that give
+    # the same result: by the word alone, and with the text before it.
+    tid = "faq_1326"
+    value = rec(tid)["text"]
+    word = next(w for w in re.findall(r"\b[a-z]{7,}\b", value)
+                if value.count(w) == 1 and not m._review_quoted(value, value.index(w), value.index(w) + len(w)))
+    at = value.index(word)
+    lead = value[at - 6:at]
+    short_fix = {"type": "text_edit", "faq_id": tid, "field": "text", "old": word, "new": word + "-tested",
+                 "category": "wording", "reason": "Test."}
+    long_fix = dict(short_fix, old=lead + word, new=lead + word + "-tested")
+    got = post([{"question": "Twins?", "got": {"outcome": "fallback"}, "fixes": [short_fix, long_fix]}]).json()
+    twins_id = got["accepted"][0]["item_id"]
+    check("two edits making the same change arrive as one",
+          [f["status"] for f in got["accepted"][0]["fixes"]] == ["new", "duplicate"] and len(card(twins_id)["fixes"]) == 1,
+          got["accepted"][0])
+    got = post([{"question": "Another question, the same edit?", "got": {"outcome": "fallback"},
+                 "fixes": [long_fix]}]).json()
+    fs = got["accepted"][0]["fixes"][0]
+    check("the same change under another question merges into the card that has it",
+          got["accepted"][0]["status"] == "nothing_new" and fs["status"] == "merged" and fs.get("item_id") == twins_id, got)
+
+    # Cards written before this rule can still hold twins: put one in by hand.
+    other = {"id": "ar_twin0001", "question": "An older card?", "wordings": ["An older card?"],
+             "got": {"outcome": "fallback"}, "review_dates": ["2026-11-19"], "created": m._review_now(),
+             "updated": m._review_now(), "actions": [], "fixes": [dict(long_fix, id="f1", status="open")]}
+    with open(m.ANSWER_REVIEW_PATH, "a") as fh:
+        fh.write(json.dumps(other) + "\n")
+    m._review_run_check = lambda item, fixes: {"checked": 1, "moved": [], "targets": [], "golden": None, "seconds": 0}
+    apply(twins_id, by="IG", fix_ids=["f1"])
+    wait(twins_id)
+    a = last_action(twins_id, "applied")
+    check("applying one closes its twin on the other card as already applied, with the date",
+          status("ar_twin0001") == {"f1": "already_applied"} and card("ar_twin0001")["fixes"][0].get("closed")
+          and twins_id in last_action("ar_twin0001", "already_applied")["note"]
+          and a.get("twins") == [{"item_id": "ar_twin0001", "fix_id": "f1", "same_as": "f1"}], card("ar_twin0001"))
+    check("the record changed once", rec(tid)["text"].count(word + "-tested") == 1)
+    client.post(f"/admin/answer-review/{twins_id}/undo", json={"by": "IG"}, headers=admin)
+    check("Undo puts the record back and reopens the twin",
+          rec(tid)["text"] == value and status("ar_twin0001") == {"f1": "open"}
+          and last_action("ar_twin0001", "reopened")["fixes"][0]["id"] == "f1", status("ar_twin0001"))
+
+    # A change someone already made in the FAQ editor.
+    later = post([{"question": "Made already?", "got": {"outcome": "fallback"},
+                   "fixes": [dict(short_fix, new=word + "-edited")]}]).json()["accepted"][0]["item_id"]
+    rec(tid)["text"] = value.replace(word, word + "-edited")
+    v = view(later)["fixes"][0]
+    check("the page says the change is already in the record, and it can be ticked",
+          v.get("already_applied") is True and v.get("fits") is None, v)
+    edited_text = rec(tid)["text"]
+    apply(later, by="IG", fix_ids=["f1"])
+    c = wait(later)
+    a = last_action(later, "already_applied")
+    check("Apply closes it as already applied, with the date, and writes nothing",
+          c["check"]["state"] == "already_applied" and status(later) == {"f1": "already_applied"}
+          and c["fixes"][0]["closed"] == a["at"][:10] and a["at"][:10] in a["note"]
+          and rec(tid)["text"] == edited_text, (c.get("check"), a))
+    check("short new text never counts as already applied",
+          not m._review_already_applied({"type": "text_edit", "faq_id": tid, "field": "text",
+                                         "old": "words not in it", "new": "the"}))
+    rec(tid)["text"] = value
+
+    # Resolve one text edit by hand, as for a valid variant spelling.
+    res = post([{"question": "Variant?", "got": {"outcome": "fallback"},
+                 "fixes": [dict(short_fix, new=word + "-variant")]}]).json()["accepted"][0]["item_id"]
+    path = f"/admin/answer-review/{res}/fixes/f1/resolve"
+    check("Resolve on a text edit needs a note", client.post(path, json={"by": "IG"}, headers=admin).status_code == 400)
+    got = client.post(path, json={"by": "IG", "note": "Valid variant, not a typo."}, headers=admin)
+    check("Resolve closes one text edit with its note and leaves the record alone",
+          got.status_code == 200 and status(res) == {"f1": "resolved"} and rec(tid)["text"] == value
+          and last_action(res, "resolved")["note"] == "Valid variant, not a typo."
+          and res not in [i["id"] for i in listing()["open"]], got.text)
+    check("a closed text edit cannot be resolved again", client.post(path, json={"by": "IG", "note": "x"},
+                                                                    headers=admin).status_code == 409)
+    m._review_run_check = real_check
+
     shutil.rmtree(work, ignore_errors=True)
     print(f"{'FAIL' if failures else 'ok'}: {len(failures)} failure(s)")
     sys.exit(1 if failures else 0)

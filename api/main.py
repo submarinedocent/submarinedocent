@@ -1901,7 +1901,12 @@ def _tokenize_cached(text: str, keep_soft: bool) -> Tuple[str, ...]:
 
 
 def _tokenize_uncached(text: str, keep_soft: bool = True) -> List[str]:
-    text = (text or "").lower()
+    # Markup is not content: a pasted <span style="color: ..."> made "color"
+    # a word of faq_1401 and faq_1402, and they answered "What's your
+    # favorite color?" (22 December 2026).
+    text = re.sub(r"<!--.*?-->", " ", text or "", flags=re.S)
+    text = html.unescape(re.sub(r"<[^>]*>", " ", text))
+    text = text.lower()
     # Preserve known hyphenated terms before stripping punctuation
     text = re.sub(r"\bv-mail\b", "vmail", text)
     text = re.sub(r"\bjn-25\b", "jn25", text)
@@ -3085,6 +3090,16 @@ def retrieve(
                              "top_score": round(hits[0][0], 2),
                              "unexplained": round(unexplained, 2)})
             return []
+    # A question about the docent's own favourite keeps its answer only when
+    # the rest of it names the answering record's topic: "your favorite food"
+    # still gets the food answer, "your favorite color" gets the refusal
+    # (22 December 2026).
+    if hits and _FAVOURITE_RE.search(question_text or ""):
+        rest = [t for t in q_tokens if t not in ("your", "favorite", "favourite")]
+        ch = hits[0][1]
+        topic = set(tokenize((ch.get("title") or "") + " " + " ".join(ch.get("phrasings") or [])))
+        if not any(t in topic or any(x in topic for x in QUERY_SYNONYMS.get(t, [])) for t in rest):
+            return []
     return hits
 
 
@@ -3150,6 +3165,7 @@ def _question_part(question_text: str) -> str:
 #                Decisions log, 6 October 2026.
 #
 # Either one shows the visitor FALLBACK_ANSWER and logs the question.
+_FAVOURITE_RE = re.compile(r"\byour\s+favou?rite\b", re.I)
 MIN_QUESTION_COVERAGE = float(os.getenv("MIN_QUESTION_COVERAGE", "0.15"))
 MAX_UNEXPLAINED_IDF = float(os.getenv("MAX_UNEXPLAINED_IDF", "7.0"))
 _UNEXPLAINED_EXEMPT = frozenset(
@@ -7499,7 +7515,7 @@ _REVIEW_FIX_TYPES = {"point_to_faq", "text_edit", "new_faq", "factual"}
 _REVIEW_ANSWER_FIXES = {"point_to_faq", "new_faq"}
 # What a fix is, as opposed to what is said about it.  Two fixes with the same
 # core are the same fix, whatever reason accompanies them.
-_REVIEW_FIX_META = ("id", "status", "category", "reason", "original")
+_REVIEW_FIX_META = ("id", "status", "category", "reason", "original", "closed")
 _REVIEW_HTML_RE = re.compile(r"<\s*[A-Za-z/!]")
 _REVIEW_DRAFT_TEXT = "Answer to be written."
 _REVIEW_CHECK_TIMEOUT = 900
@@ -7703,6 +7719,38 @@ def _review_fits(fix: Dict[str, Any], records: Optional[List[Dict[str, Any]]] = 
     return None
 
 
+def _review_already_applied(fix: Dict[str, Any], records: Optional[List[Dict[str, Any]]] = None) -> bool:
+    """Whether the change a fix asks for is in its record already: a text edit
+    whose new text is there exactly once with the old text nowhere outside it,
+    or a phrasing its record already carries.  "Outside it" matters when the
+    edit only adds words ("Pampanito" to "USS Pampanito"): the old text is
+    still there inside the new, and applying again would add them twice.
+    New text under four characters
+    proves nothing ("the" is in most answers), so it never counts, and neither
+    does a deletion: an absence cannot show that the deletion was this one."""
+    if fix.get("type") not in ("text_edit", "point_to_faq"):
+        return False
+    rec = _review_record(fix["faq_id"], records)
+    if rec is None:
+        return False
+    if fix["type"] == "point_to_faq":
+        want = _review_norm(fix["phrasing"])
+        return any(_review_norm(w) == want for w in [rec.get("title") or ""] + _record_phrasings(rec))
+    value = rec.get(fix["field"]) or ""
+    new = fix.get("new") or ""
+    return (len(new.strip()) >= 4 and value.count(new) == 1
+            and fix["old"] not in value.replace(new, "\0"))
+
+
+def _review_same_change(a: Dict[str, Any], b: Dict[str, Any], value: str) -> bool:
+    """Whether two text edits make the same change to value, however much
+    of the sentence each quotes: "Commandoes there" to "Commandos there" and
+    "Commandoes" to "Commandos" are one edit."""
+    return (a.get("type") == b.get("type") == "text_edit" and a["faq_id"] == b["faq_id"]
+            and a["field"] == b["field"] and value.count(a["old"]) == 1 and value.count(b["old"]) == 1
+            and value.replace(a["old"], a["new"], 1) == value.replace(b["old"], b["new"], 1))
+
+
 def _review_draft_id(item_id: str, fix_id: str) -> str:
     return f"der_review_{item_id.split('_', 1)[-1]}_{fix_id}"
 
@@ -7896,13 +7944,27 @@ async def answer_review_ingest(request: Request):
             fresh = []
             for fix_index, fix in fixes:
                 earlier = seen.get(_review_fix_key(fix))
+                owner = None
+                if earlier is None and fix["type"] == "text_edit":
+                    # The same change to the same record, quoted differently
+                    # or found under another question, is one edit.
+                    value = (_review_record(fix["faq_id"]) or {}).get(fix["field"]) or ""
+                    twin = next((j for j, f in fresh if _review_same_change(f, fix, value)), None)
+                    if twin is not None:
+                        fix_status.append({"fix_index": fix_index, "status": "duplicate", "same_as_fix_index": twin})
+                        continue
+                    owner, earlier = next(((s, f) for s in store for f in s["fixes"]
+                                           if f["status"] != "applied" and _review_same_change(f, fix, value)),
+                                          (None, None))
                 if earlier is None:
                     fresh.append((fix_index, fix))
-                elif earlier["status"] == "open":
-                    fix_status.append({"fix_index": fix_index, "fix_id": earlier["id"], "status": "merged"})
-                else:
-                    fix_status.append({"fix_index": fix_index, "fix_id": earlier["id"],
-                                       "status": "already_" + earlier["status"]})
+                    continue
+                status = "merged" if earlier["status"] == "open" else (
+                    earlier["status"] if earlier["status"].startswith("already_") else "already_" + earlier["status"])
+                entry = {"fix_index": fix_index, "fix_id": earlier["id"], "status": status}
+                if owner is not None and owner not in same:
+                    entry["item_id"] = owner["id"]
+                fix_status.append(entry)
             if card is None and fresh:
                 card = {"id": "ar_" + secrets.token_hex(4), "question": item["question"],
                         "wordings": item["wordings"], "got": item["got"], "review_dates": [review_date],
@@ -7966,7 +8028,11 @@ def _review_fix_view(item: Dict[str, Any], fix: Dict[str, Any]) -> Dict[str, Any
     if fix.get("faq_id") and _review_record(fix["faq_id"]):
         view["target_title"] = _review_record(fix["faq_id"]).get("title")
     if fix["status"] == "open" and fix["type"] != "factual":
-        view["fits"] = _review_fits(fix)
+        if _review_already_applied(fix):
+            view["already_applied"] = True
+            view["fits"] = None
+        else:
+            view["fits"] = _review_fits(fix)
     if fix["type"] == "text_edit" and _review_record(fix["faq_id"]):
         value = _review_record(fix["faq_id"]).get(fix["field"]) or ""
         at = value.find(fix["old"])
@@ -8079,6 +8145,66 @@ def _review_run_check(item: Dict[str, Any], fixes: List[Dict[str, Any]]) -> Dict
             return json.load(fh)
 
 
+def _review_close_already(item_id: str, already: List[Dict[str, Any]], by: str,
+                          fix_ids: List[str], started_at: str) -> None:
+    """Close fixes whose change the record already has.  Nothing is written
+    to any record, so there is nothing to check and nothing to undo."""
+    at = _review_now()
+    action = {"action": "already_applied", "at": at, "by": by, "fixes": already,
+              "note": f"Already in the record on {at[:10]}; nothing was changed."}
+
+    def closed(i):
+        mine = {f["id"]: f for f in already}
+        for f in i["fixes"]:
+            if f["id"] in mine and f["status"] == "open":
+                f.update(mine[f["id"]], status="already_applied", closed=at[:10])
+        i["check"] = {"state": "already_applied", "started": started_at, "finished": at, "fix_ids": fix_ids}
+        i.setdefault("actions", []).append(action)
+    _review_update(item_id, closed)
+
+
+def _review_find_twins(item_id: str, applied: List[Dict[str, Any]],
+                       before: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any], str]]:
+    """Open text edits, on any card, that make the same change to the same
+    record as one of the applied fixes: (card id, fix, applied fix id).
+    before holds each record as it was, so the comparison is made on the
+    text both edits were written against."""
+    edits = [f for f in applied if f["type"] == "text_edit"]
+    ids = {f["id"] for f in applied}
+    out = []
+    if not edits:
+        return out
+    for item in _review_load():
+        for f in item["fixes"]:
+            if f["status"] != "open" or f["type"] != "text_edit" or (item["id"] == item_id and f["id"] in ids):
+                continue
+            value = (before.get(f["faq_id"]) or {}).get(f["field"]) or ""
+            src = next((a for a in edits if _review_same_change(a, f, value)), None)
+            if src is not None:
+                out.append((item["id"], f, src["id"]))
+    return out
+
+
+def _review_close_twins(twins, from_item: str, by: str, at: str) -> None:
+    """Close each twin as already applied, saying where its change came from."""
+    by_card: Dict[str, List[Tuple[Dict[str, Any], str]]] = {}
+    for item_id, f, src in twins:
+        by_card.setdefault(item_id, []).append((f, src))
+    for item_id, pairs in by_card.items():
+        where = "this card" if item_id == from_item else f"card {from_item}"
+        action = {"action": "already_applied", "at": at, "by": by, "fixes": [f for f, _ in pairs],
+                  "note": f"The same change was applied from {where} ({', '.join(sorted({s for _, s in pairs}))}) "
+                          f"on {at[:10]}."}
+
+        def closed(i, pairs=pairs, action=action):
+            mine = {f["id"] for f, _ in pairs}
+            for f in i["fixes"]:
+                if f["id"] in mine and f["status"] == "open":
+                    f["status"], f["closed"] = "already_applied", at[:10]
+            i.setdefault("actions", []).append(action)
+        _review_update(item_id, closed)
+
+
 def _review_apply_job(item_id: str, fixes: List[Dict[str, Any]], by: str, override: bool,
                       edited: Dict[str, Any]) -> None:
     started, started_at = time.time(), _review_now()
@@ -8089,6 +8215,13 @@ def _review_apply_job(item_id: str, fixes: List[Dict[str, Any]], by: str, overri
         _review_update(item_id, lambda i: i.__setitem__("check", state))
 
     try:
+        # A fix whose change is in the record already closes as such, with the
+        # date, and writes nothing; the rest go ahead as usual.
+        chosen_all = fixes
+        already = [f for f in fixes if _review_already_applied(f)]
+        fixes = [f for f in fixes if f not in already]
+        if not fixes:
+            return _review_close_already(item_id, already, by, fix_ids, started_at)
         reason = _review_fits_all(fixes, item_id)
         if reason:
             return set_check(state="no_longer_fits", reason=reason)
@@ -8127,7 +8260,7 @@ def _review_apply_job(item_id: str, fixes: List[Dict[str, Any]], by: str, overri
             # Choosing an answer fix decides against the other answer options,
             # so they close.  Text edits left unticked, and answer options when
             # None was chosen, stay open on the card for a later apply.
-            answer_chosen = any(f["type"] in _REVIEW_ANSWER_FIXES for f in fixes)
+            answer_chosen = any(f["type"] in _REVIEW_ANSWER_FIXES for f in chosen_all)
             not_chosen = [f for f in unticked if answer_chosen and f["type"] in _REVIEW_ANSWER_FIXES]
             left_open = [f for f in unticked if f not in not_chosen]
             action = {"action": "applied", "at": _review_now(), "by": by,
@@ -8135,24 +8268,32 @@ def _review_apply_job(item_id: str, fixes: List[Dict[str, Any]], by: str, overri
                       "edited_from": edited,
                       # The answer fix picked, or "none" when the card offered
                       # some and none was picked; absent when it offered none.
-                      **({"answer_fix": next((f["id"] for f in fixes if f["type"] in _REVIEW_ANSWER_FIXES), "none")}
-                         if any(f["type"] in _REVIEW_ANSWER_FIXES for f in fixes + unticked) else {}),
+                      **({"answer_fix": next((f["id"] for f in chosen_all if f["type"] in _REVIEW_ANSWER_FIXES), "none")}
+                         if any(f["type"] in _REVIEW_ANSWER_FIXES for f in chosen_all + unticked) else {}),
+                      "already_applied": already,
                       "changes": changes, "backup": backup, "checked": result["checked"],
                       "moved": result["moved"], "targets": result.get("targets") or [],
                       "golden": result.get("golden"), "overridden": bool(not clean and override)}
 
+            twins = _review_find_twins(item_id, fixes, seen_before)
+            action["twins"] = [{"item_id": i, "fix_id": f["id"], "same_as": s} for i, f, s in twins]
+
             def applied(i):
                 chosen = {f["id"]: f for f in fixes}
                 closed = {f["id"] for f in not_chosen}
+                done_already = {f["id"]: f for f in already}
                 for f in i["fixes"]:
                     if f["id"] in chosen:
                         f.update(chosen[f["id"]], status="applied")
+                    elif f["id"] in done_already:
+                        f.update(done_already[f["id"]], status="already_applied", closed=action["at"][:10])
                     elif f["id"] in closed and f["status"] == "open":
                         f["status"] = "not_chosen"
                 i["check"] = {"state": "applied", "started": started_at, "finished": _review_now(),
                               "result": result, "fix_ids": fix_ids}
                 i.setdefault("actions", []).append(action)
             _review_update(item_id, applied)
+            _review_close_twins(twins, item_id, by, action["at"])
     except HTTPException as exc:
         set_check(state="failed", error=str(exc.detail))
     except Exception as exc:
@@ -8247,12 +8388,15 @@ async def answer_review_dismiss(item_id: str, request: Request):
 
 @app.post("/admin/answer-review/{item_id}/fixes/{fix_id}/resolve")
 async def answer_review_resolve(item_id: str, fix_id: str, request: Request):
-    """A possible factual error, looked into by the editor."""
+    """A possible factual error, looked into by the editor; or one text edit
+    closed by hand with a note, as when the record's spelling is a valid
+    variant and the edit should not be made."""
     body = await _review_body(request)
     item = _review_get(item_id)
     fix = next((f for f in item["fixes"] if f["id"] == fix_id), None)
-    if fix is None or fix["type"] != "factual" or fix["status"] != "open":
-        raise HTTPException(status_code=409, detail="only an open possible factual error can be resolved")
+    if fix is None or fix["type"] not in ("factual", "text_edit") or fix["status"] != "open":
+        raise HTTPException(status_code=409,
+                            detail="only an open possible factual error or text edit can be resolved")
     try:
         note = _review_text(body.get("note"), "note", limit=1000)
     except _ReviewError as exc:
@@ -8260,7 +8404,8 @@ async def answer_review_resolve(item_id: str, fix_id: str, request: Request):
     action = {"action": "resolved", "at": _review_now(), "by": _review_by(body), "note": note, "fixes": [fix]}
 
     def resolved(i):
-        next(f for f in i["fixes"] if f["id"] == fix_id)["status"] = "resolved"
+        f = next(f for f in i["fixes"] if f["id"] == fix_id)
+        f["status"], f["closed"] = "resolved", action["at"][:10]
         i.setdefault("actions", []).append(action)
     _review_update(item_id, resolved)
     return {"status": "resolved", "item_id": item_id, "fix_id": fix_id}
@@ -8291,13 +8436,33 @@ async def answer_review_undo(item_id: str, request: Request):
         action = {"action": "undone", "at": _review_now(), "by": by, "backup": backup, "undid": last["at"],
                   "changes": [c["chunk_id"] for c in last["changes"]]}
 
+        twins = {}
+        for t in last.get("twins") or []:
+            twins.setdefault(t["item_id"], set()).add(t["fix_id"])
+        own_twins = twins.pop(item_id, set())
+
         def undone(i):
             for f in i["fixes"]:
-                if f["id"] in reopened:
+                if f["id"] in reopened or (f["id"] in own_twins and f["status"] == "already_applied"):
                     f["status"] = "open"
+                    f.pop("closed", None)
             i.pop("check", None)
             i["actions"].append(action)
         _review_update(item_id, undone)
+        # A twin closed on another card because of this apply is open again,
+        # since the change it stood for is gone.
+        for other, fix_ids in twins.items():
+            note = {"action": "reopened", "at": action["at"], "by": by,
+                    "note": f"The apply on card {item_id} that closed it was undone."}
+
+            def reopen(i, fix_ids=fix_ids, note=note):
+                back = [f for f in i["fixes"] if f["id"] in fix_ids and f["status"] == "already_applied"]
+                for f in back:
+                    f["status"] = "open"
+                    f.pop("closed", None)
+                if back:
+                    i.setdefault("actions", []).append(dict(note, fixes=back))
+            _review_update(other, reopen)
     return {"status": "undone", "item_id": item_id, "chunk_ids": [c["chunk_id"] for c in last["changes"]]}
 
 
