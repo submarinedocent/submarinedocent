@@ -3133,7 +3133,10 @@ def _question_part(question_text: str) -> str:
         tail = " ".join(parts[first:])
     elif not re.search(r"[.!?]", q[:-1]):
         starts = [m.start() for m in _QUESTION_WORD_RE.finditer(q)]
-        if not starts or starts[-1] == 0:
+        # Already a question from its first word: "What are these holes on
+        # the sides of USS Pampanito and why did they have them?" was searched
+        # from its "why" alone (23 December 2026).
+        if not starts or starts[0] == 0:
             return q
         tail = q[starts[-1]:]
     else:
