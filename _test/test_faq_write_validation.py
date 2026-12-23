@@ -68,14 +68,14 @@ def main():
             check(f"  the error names the field ({field})", field in detail, detail[:70])
             if field == "category":
                 check("  the error lists valid categories",
-                      "Boat Histories" in detail, detail[:70])
+                      "Hull and Compartments" in detail, detail[:70])
 
     # A category must never be created as a side effect of a FAQ write.
     check("no category was invented", len(m.CATEGORIES) == categories_before,
           f"{categories_before} -> {len(m.CATEGORIES)}")
 
     # Accepted.
-    r = client.post("/admin/faq", headers=auth, json={**base, "category": "Boat Histories"})
+    r = client.post("/admin/faq", headers=auth, json={**base, "category": "Hull and Compartments"})
     check("create accepts a known category", r.status_code == 200, str(r.status_code))
     r = client.post("/admin/faq", headers=auth, json={**base, "category": ""})
     check("create accepts an empty category", r.status_code == 200, str(r.status_code))

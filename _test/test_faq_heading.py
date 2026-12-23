@@ -108,7 +108,8 @@ def main():
     check("heading saved with spacing tidied, capitals kept", r.status_code == 200 and rec.get("heading") == "The rescue",
           f"{r.status_code} {rec.get('heading')!r}")
     check("saving a heading changes no other field",
-          {k: v for k, v in rec.items() if k != "heading"} == before, "other fields changed")
+          {k: v for k, v in rec.items() if k != "heading"} == {k: v for k, v in before.items() if k != "heading"},
+          "other fields changed")
 
     r = client.put(f"/admin/faq/{cid}", json={"title": target["title"], "text": target["text"]}, headers=auth)
     check("a save without the field keeps the heading", (stored(cid) or {}).get("heading") == "The rescue")
