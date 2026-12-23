@@ -3090,6 +3090,16 @@ def retrieve(
                              "top_score": round(hits[0][0], 2),
                              "unexplained": round(unexplained, 2)})
             return []
+    # A question about the docent's own favourite keeps its answer only when
+    # the rest of it names the answering record's topic: "your favorite food"
+    # still gets the food answer, "your favorite color" gets the refusal
+    # (22 December 2026).
+    if hits and _FAVOURITE_RE.search(question_text or ""):
+        rest = [t for t in q_tokens if t not in ("your", "favorite", "favourite")]
+        ch = hits[0][1]
+        topic = set(tokenize((ch.get("title") or "") + " " + " ".join(ch.get("phrasings") or [])))
+        if not any(t in topic or any(x in topic for x in QUERY_SYNONYMS.get(t, [])) for t in rest):
+            return []
     return hits
 
 
@@ -3155,6 +3165,7 @@ def _question_part(question_text: str) -> str:
 #                Decisions log, 6 October 2026.
 #
 # Either one shows the visitor FALLBACK_ANSWER and logs the question.
+_FAVOURITE_RE = re.compile(r"\byour\s+favou?rite\b", re.I)
 MIN_QUESTION_COVERAGE = float(os.getenv("MIN_QUESTION_COVERAGE", "0.15"))
 MAX_UNEXPLAINED_IDF = float(os.getenv("MAX_UNEXPLAINED_IDF", "7.0"))
 _UNEXPLAINED_EXEMPT = frozenset(
