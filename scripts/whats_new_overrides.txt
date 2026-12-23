@@ -66,6 +66,6 @@ say 7f6d594 Ask the Docent no longer quotes the 1946 Navy manual. When none of o
 say 7c1a148 Tables in answers are easier to read: they slide sideways on a phone, show their lines on the museum pages, and read row by row in Ask the Docent.
 hide 4607f80 A heading for the Pampanito records; announced with the load.
 hide 2de393e Links on Pampanito's page; announced with the load.
-hide 0023db3 Byline on Pampanito's pages and the style for site notes; announced with the load.
+say 0023db3 USS Pampanito has her own history section, written by docent Dwight Naset: 35 answers on her building, her six war patrols, and the rescue of 73 Allied prisoners of war.
 hide 3b61db5 Trash put-back for records deleted before the Trash; editing tool, not visitor news.
 hide 05882f4 Pampanito heading names; announced with the load.
