@@ -33,11 +33,24 @@ def main():
     if not block:
         sys.exit(1)
     icons = dict(re.findall(r"'([^']+)':\s*'([^']+)'", block.group(1)))
+    # Boat history categories share one icon, matched by pattern.
+    boat_icon = re.search(r"const BOAT_HISTORY_ICON = '([^']+)';", page)
+    boat_re = re.search(r"const BOAT_HISTORY_RE = /(.+)/;", page)
+    check("faqs.html has the boat-history icon and pattern", boat_icon is not None and boat_re is not None)
+    if not (boat_icon and boat_re):
+        sys.exit(1)
+    boat_icon, boat_re = boat_icon.group(1), re.compile(boat_re.group(1))
+    check("the boat-history pattern takes 'USS Cod History'", bool(boat_re.match("USS Cod History")))
+    check("and not a general category", not boat_re.match("U. S. WW2 Subs in General"))
     with open(os.path.join(REPO, "corpora", "dieselsubs_faq_categories.jsonl"), encoding="utf-8") as f:
         titles = [json.loads(line)["title"] for line in f if line.strip()]
     check("the seed has categories", len(titles) > 0)
     for t in titles:
+        if t not in icons and boat_re.match(t):
+            continue  # gets boat_icon
         check(f"category {t!r} has an icon", t in icons and icons[t] != "📄", icons.get(t))
+    check("no listed category uses the boat-history icon", boat_icon not in icons.values(),
+          [k for k, v in icons.items() if v == boat_icon])
     for k in icons:
         check(f"icon key {k!r} is a seed category", k in titles)
     used = [v for k, v in icons.items() if k in titles]

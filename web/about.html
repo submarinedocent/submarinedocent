@@ -39,6 +39,16 @@
 
     .about h2:first-child { margin-top: 0; }
     .about section + section { margin-top: 48px; }
+    .about section[hidden] + section { margin-top: 0; }
+
+    /* One, two or three players share the row; narrow screens stack them. */
+    .video-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      gap: 24px 20px;
+    }
+
+    #how-built { scroll-margin-top: 24px; }
 
     .about h3 {
       margin: 24px 0 8px;
@@ -73,6 +83,13 @@
 
 <body>
   <main class="about">
+
+    <!-- Every player on this page loads nothing from YouTube but a thumbnail
+         until it is clicked. See /web/site-video-player.js; the IDs are in
+         /web/site-videos.js, and a video without one is not shown. -->
+    <section data-site-video-group aria-label="Introduction" hidden>
+      <div data-site-video="intro"></div>
+    </section>
 
     <section>
       <h2>Who we are</h2>
@@ -116,17 +133,6 @@
     </section>
 
     <section>
-      <h2>Featured in a film by Anthropic</h2>
-      <div class="ratio ratio-16x9">
-        <!-- Embedded from YouTube, never re-uploaded (Anthropic's request). -->
-        <iframe src="https://www.youtube-nocookie.com/embed/uw9atnMi6oE?rel=0" title="Inside an 83-year-old submarine"
-          loading="lazy"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
-      </div>
-    </section>
-
-    <section>
       <h2>What you will find here</h2>
       <ul>
         <li><strong>Straightforward answers</strong> to common questions, from storage and machinery to fear, food,
@@ -149,17 +155,25 @@
       </p>
     </section>
 
+    <!-- Least technical first. Anthropic's film is embedded from YouTube, never
+         re-uploaded (Anthropic's request). -->
+    <section id="how-built" data-site-video-group hidden>
+      <h2>How this site was built</h2>
+      <div class="video-row">
+        <div data-site-video="film"
+          data-note="A short film by Anthropic, shot on the Pampanito, about how two docents use AI to share what they know."></div>
+        <div data-site-video="behind"
+          data-note="How the site came together, for anyone curious. No technical background needed."></div>
+        <div data-site-video="underHood"
+          data-note="For developers: the actual workflow in VS Code, Claude Code and Claude."></div>
+      </div>
+    </section>
+
     <section>
       <h2>See inside a WWII submarine</h2>
       <p>A good first look at the spaces we talk about, from the Animagraffs channel:</p>
-      <div class="ratio ratio-16x9">
-        <!-- nocookie host, matching _video_payload() in api/main.py: a standard
-             embed sets a tracking cookie before the visitor has chosen to watch. -->
-        <iframe src="https://www.youtube-nocookie.com/embed/FctRpaleRFc?rel=0" title="How a World War Two Submarine Works"
-          loading="lazy"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
-      </div>
+      <div data-video-id="FctRpaleRFc" data-video-title="How a World War Two Submarine Works"
+        data-video-length="30:52"></div>
     </section>
 
     <section>
@@ -205,6 +219,8 @@
 
   </main>
 
+  <script src="/web/site-videos.js"></script>
+  <script src="/web/site-video-player.js"></script>
   <script src="/web/site-footer.js"></script>
   <script src="/web/site-header.js"></script>
   <script>

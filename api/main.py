@@ -1364,6 +1364,20 @@ SUB_LOSSES = load_jsonl(SUB_LOSSES_PATH)
 # nothing else can.
 FLEETSUB_MANUAL_WEIGHT = float(os.getenv("FLEETSUB_MANUAL_WEIGHT", "0.5"))
 
+# The manual no longer answers visitors (Irving, 20 December 2026): of the
+# four questions it answered between October and December, none was answered
+# well ("Was it noisy?" got a distilling plant's noisy compressor).  A question
+# no record answers now gets FALLBACK_ANSWER, and the docents see it in the log.
+# MANUAL_ANSWERS=1 restores the old behaviour.  Admins can still search the
+# manual at /admin/manual-search.
+#
+# The manual is still searched, and still ranks: when it comes first, no
+# record answers well enough.  Taking it out of the search was measured on
+# 20 December 2026 and rejected: 7 of the 9 logged questions it had answered
+# then went to an unrelated record ("How loud was it?" to "What happened to
+# the USS Pampanito?").  So it ranks as before and /ask shows the fallback.
+MANUAL_ANSWERS = os.getenv("MANUAL_ANSWERS", "0").strip().lower() in ("1", "true", "yes", "on")
+
 # Submarine Losses WWII corpus — memorial/historical reference.  Small corpus
 # (9 chunks: dedication, introduction, notes, lost-sub list).  Weighted same as
 # fleet manual since it's primary-source government text, not docent narration.
@@ -2941,6 +2955,7 @@ def retrieve(
     top_k: int = 8,
     museum_id: str = "",
     diag: Optional[Dict[str, Any]] = None,
+    manual_only: bool = False,
 ) -> List[Hit]:
     """
     Local demo retriever:
@@ -2952,6 +2967,9 @@ def retrieve(
 
     When the floor below refuses the question, `diag` (if given) receives the
     record that would have answered, its score and the unexplained weight.
+
+    manual_only searches the 1946 manual alone, with no floor, for
+    /admin/manual-search.
     """
     question_text = _question_part(question_text)
     q_tokens = tokenize(question_text, keep_soft=False) or tokenize(question_text)
@@ -3128,6 +3146,11 @@ def retrieve(
                 effective_weight *= 1.5
 
             hits.append((s * effective_weight, ch, source_id))
+
+    if manual_only:
+        add_hits(FLEETSUB_MANUAL, "fleetsub_manual", weight=1.0, compartment_filter=False)
+        hits.sort(key=lambda x: x[0], reverse=True)
+        return hits[:top_k]
 
     # FAQ (global)
     add_hits(FAQ, "dieselsubs_faq", weight=1.2, compartment_filter=False)
@@ -3322,6 +3345,18 @@ def _question_unanswered(q_tokens: List[str], ch: Dict[str, Any]) -> Tuple[bool,
 # Synthesis: Extractive now, OpenAI later (stubbed)
 # ------------------------------------------------------------
 
+def _table_row_line(match: "re.Match[str]") -> str:
+    """One table row as one line: its cells in order, joined by a middle dot.
+
+    Cells are stored with a paragraph inside, so without this every cell became
+    a paragraph of its own and a small table read as a column of loose numbers.
+    Empty cells are left out.
+    """
+    cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]\s*>", match.group(1), flags=re.I | re.S)
+    texts = [re.sub(r"(?:<[^>]+>|&nbsp;|\s)+", " ", c).strip() for c in cells]
+    return "<p>" + " · ".join(t for t in texts if t) + "</p>"
+
+
 def html_to_speakable(value: str) -> str:
     """Convert rich-text FAQ HTML into plain prose with paragraph breaks.
 
@@ -3344,6 +3379,7 @@ def html_to_speakable(value: str) -> str:
     # both hard-wrap their markup mid-sentence.  Collapse them before inserting
     # our own breaks, or the wrapping leaks into the spoken answer.
     v = re.sub(r"\s+", " ", v)
+    v = re.sub(r"<tr\b[^>]*>(.*?)</tr\s*>", _table_row_line, v, flags=re.I | re.S)
     v = re.sub(r"<br\s*/?>", "\n", v, flags=re.I)
     v = re.sub(r"</(p|div|li|h[1-6]|tr|blockquote)\s*>", "\n\n", v, flags=re.I)
     v = re.sub(r"<li\b[^>]*>", "• ", v, flags=re.I)
@@ -4721,21 +4757,22 @@ async def delete_faq_category(request: Request):
     if not title:
         raise HTTPException(status_code=400, detail="Category title is required")
 
+    # Only an empty category can be deleted (Irving, 16 December 2026).
+    # Deleting one used to blank the category on every record in it, which no
+    # Trash can undo; now its records have to be moved first.  Drafts count.
+    in_use = sum(1 for entry in FAQ_ALL if (entry.get("category") or "").strip() == title)
+    if in_use:
+        raise HTTPException(
+            status_code=409,
+            detail=(f"“{title}” still has {in_use} record{'s' if in_use != 1 else ''}. "
+                    "Move them to another category first; only an empty category can be deleted."),
+        )
+
     original_len = len(CATEGORIES)
     CATEGORIES[:] = [entry for entry in CATEGORIES if (entry.get("title") or entry.get("name") or "").strip() != title]
-    found = len(CATEGORIES) < original_len
-
-    updated_any_faq = False
-    for entry in FAQ_ALL:
-        if (entry.get("category") or "").strip() == title:
-            entry["category"] = ""
-            updated_any_faq = True
-
-    if not found and not updated_any_faq:
+    if len(CATEGORIES) == original_len:
         raise HTTPException(status_code=404, detail="Category not found")
 
-    if updated_any_faq:
-        _save_faq_corpus()
     _normalize_category_sort_orders()
     return _get_category_records()
 
@@ -5240,6 +5277,9 @@ def public_boats():
          # link is listed even before any record carries it, so the page it
          # links to always has a way in.
          "links": [l for l in (b.get("links") or []) if str(l.get("url") or "").startswith("/")],
+         # Who wrote this boat's answers, shown at the top of its museum page
+         # and boat view.  Set in corpora/boats.jsonl.
+         "byline": " ".join(str(b.get("byline") or "").split()),
          # The order of this boat's headings on its museum page and the FAQ
          # page's boat view (web/faq-headings.js); headings not listed follow
          # it, and "Other questions" is always last.  Set in corpora/boats.jsonl.
@@ -6479,6 +6519,50 @@ def get_admin_log(account: str = "", limit: int = 200):
             "accounts": sorted(set(ADMIN_ACCOUNTS.accounts) | ({SHARED_ACCOUNT} if ADMIN_USERNAME and ADMIN_PASSWORD else set()))}
 
 
+@app.post("/admin/faq-trash")
+async def put_back_in_trash(request: Request):
+    """Put saved copies of deleted records into the Trash, as hidden drafts.
+
+    For records deleted before the Trash existed (30 on 15 December 2026):
+    once in the Trash, the ordinary restore brings each back with its own ID,
+    still a draft, and one ordinary save sets its text and publishes it, so a
+    visitor never sees the saved text.  Body: {"records": [record, ...]}.
+
+    Only an ID that was issued before (below the next number), is not on the
+    site and is not already in the Trash is accepted; all or nothing.
+    """
+    body = await request.json()
+    records = body.get("records") if isinstance(body, dict) else None
+    if not isinstance(records, list) or not records:
+        raise HTTPException(status_code=400, detail="records must be a non-empty list")
+    with _faq_write_lock:
+        trash = _trash_load()
+        in_trash = {e.get("chunk_id") for e in trash}
+        in_use = {e.get("chunk_id") for e in FAQ_ALL}
+        next_number = _next_faq_number()
+        now = _trash_dt.datetime.now(_trash_dt.timezone.utc).isoformat(timespec="seconds")
+        incoming, seen = [], set()
+        for rec in records:
+            cid = str((rec or {}).get("chunk_id") or "") if isinstance(rec, dict) else ""
+            m = re.fullmatch(r"faq_(\d+)", cid)
+            if not m:
+                raise HTTPException(status_code=400, detail=f"{cid or 'a record'}: only faq_NNN records can be put back")
+            if cid in in_use or cid in in_trash or cid in seen:
+                raise HTTPException(status_code=409, detail=f"{cid} is on the site or already in the Trash; nothing was added")
+            if int(m.group(1)) >= next_number:
+                raise HTTPException(status_code=400, detail=f"{cid} was never issued; nothing was added")
+            if not str(rec.get("title") or "").strip() or not str(rec.get("text") or "").strip():
+                raise HTTPException(status_code=400, detail=f"{cid}: title and text are required")
+            seen.add(cid)
+            entry = json.loads(json.dumps(rec))
+            entry["draft"] = True   # restored hidden; published only by a later save
+            entry["deleted_at"] = now
+            entry.pop("deleted_by", None)
+            incoming.append(entry)
+        _trash_write(trash + incoming)
+    return {"status": "in_trash", "chunk_ids": [e["chunk_id"] for e in incoming]}
+
+
 @app.post("/admin/faq-trash/{chunk_id}/restore")
 def restore_faq(chunk_id: str):
     """Put a deleted record back exactly as it was, with its own ID.
@@ -7325,6 +7409,21 @@ async def update_whisper_prompt(request: Request):
 # API endpoint
 # ------------------------------------------------------------
 
+@app.get("/admin/manual-search")
+def admin_manual_search(q: str = "", k: int = 10):
+    """Search the 1946 Fleet Type Submarine manual, for docents writing answers.
+
+    The manual stopped answering visitors on 20 December 2026; this keeps it
+    searchable for admins.  Read-only.
+    """
+    q = q.strip()[:500]
+    if not q:
+        raise HTTPException(status_code=400, detail="q is required")
+    hits = retrieve(question_text=q, compartment_id="", top_k=max(1, min(int(k), 50)), manual_only=True)
+    return [{"chunk_id": ch.get("chunk_id"), "manual": ch.get("manual"), "score": round(score, 2),
+             "text": chunk_display_text(ch)[:1200]} for score, ch, _ in hits]
+
+
 @app.post("/ask")
 def ask(request: Request, payload: dict):
     _rate_check(request, "ask", RATE_DETAIL_ASK)
@@ -7386,8 +7485,38 @@ def ask(request: Request, payload: dict):
         )
         synth_question = _question_part(question)
 
+    # Every way of not answering gives the visitor one message, FALLBACK_ANSWER,
+    # which the Ask page also plays as nothits.mp3 and follows with an offer to
+    # pass the question on.  The log names it "fallback" with the reason:
+    #   floor     the floor judged the nearest record not an answer
+    #   no_match  nothing matched, or the only match could not answer
+    #   manual    the 1946 manual ranked first (MANUAL_ANSWERS off)
+    # Until 20 December 2026 a no_match showed "I don't have that detail..."
+    # while the page played the fallback recording, and was logged "refusal".
+    fallback_reason = None
     if diag:
-        # The floor refused it: say so plainly, and the log tells the docents.
+        fallback_reason = "floor"
+    elif not hits:
+        fallback_reason = "no_match"
+    else:
+        if USE_LLM:
+            # Later: replace synthesize_openai_stub with a real OpenAI call.
+            result = synthesize_openai_stub(
+                question_text=synth_question,
+                hits=hits,
+                compartment_id=compartment,
+                playhead_time_ms=playhead_time_ms
+            )
+        else:
+            result = synthesize_extractive(question_text=synth_question, hits=hits)
+        cite = (result.get("citations") or [{}])[0]
+        if (result.get("refusal") or {}).get("is_refusal"):
+            fallback_reason = "no_match"
+        elif (not MANUAL_ANSWERS and not result.get("faq_id")
+              and cite.get("source_id") == "fleetsub_manual"):
+            fallback_reason = "manual"
+            diag = {"top_id": cite.get("chunk_id")}
+    if fallback_reason:
         result = {
             "answer_mode": payload.get("answer_mode", "standard") or "standard",
             "answer_short": FALLBACK_ANSWER,
@@ -7397,45 +7526,21 @@ def ask(request: Request, payload: dict):
             "followups": [],
             "refusal": {"is_refusal": True, "reason": "fallback"},
         }
-    elif not hits:
-        result = {
-            "answer_mode": payload.get("answer_mode", "standard") or "standard",
-            "answer_short": NO_SOURCE_ANSWER,
-            "answer_deep": None,
-            "what_you_are_seeing": None,
-            "citations": [],
-            "followups": [
-                "Which compartment are you in (or which tour section are you listening to)?",
-                "Are you asking about a particular boat, or WWII fleet submarines in general?"
-            ],
-            "refusal": {"is_refusal": True, "reason": "no_source"},
-        }
-    elif USE_LLM:
-        # Later: replace synthesize_openai_stub with a real OpenAI call.
-        result = synthesize_openai_stub(
-            question_text=synth_question,
-            hits=hits,
-            compartment_id=compartment,
-            playhead_time_ms=playhead_time_ms
-        )
-    else:
-        result = synthesize_extractive(question_text=synth_question, hits=hits)
 
     if request.headers.get("x-subdocent-test") != "1":
         # Until 6 October 2026 any answer without an faq_id was logged as a
         # refusal, so answers quoted from the manual read as refusals.
-        if diag:
-            _append_ask_log(question, "fallback", museum_id, {**diag, "via": via})
-        elif (result.get("refusal") or {}).get("is_refusal"):
-            _append_ask_log(question, "refusal", museum_id, {"via": via})
+        if fallback_reason:
+            _append_ask_log(question, "fallback", museum_id,
+                            {**diag, "reason": fallback_reason, "via": via})
         elif result.get("faq_id"):
             _append_ask_log(question, result.get("faq_id"), museum_id, {"via": via})
         else:
             # No record answered, so the text was assembled from the
-            # question's words (manual sentences, a second source appended)
-            # and cannot be rebuilt from an id later: keep what was said.  A
-            # record's answer is its own text, the same for every question, so
-            # those lines carry only the id.
+            # question's words (a losses-report passage, a second source
+            # appended) and cannot be rebuilt from an id later: keep what was
+            # said.  A record's answer is its own text, the same for every
+            # question, so those lines carry only the id.
             cite = (result.get("citations") or [{}])[0]
             _append_ask_log(question, None, museum_id, {"source_id": cite.get("chunk_id"), "via": via,
                                                         "answer": result.get("answer_short") or ""})

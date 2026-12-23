@@ -431,6 +431,12 @@
       margin-bottom: 8px;
     }
 
+    .faq-body p.site-note {
+      border-left: 3px solid #b08800;
+      padding-left: 12px;
+      font-size: 0.88em;
+    }
+
     .faq-body ol,
     .faq-body ul {
       padding-left: 1.6em;
@@ -912,7 +918,8 @@
         const items = lines.map(l => `<li>${bold(esc(l.replace(/^[•\-]\s+/, '')))}</li>`).join('');
         return `<ul>${items}</ul>`;
       }
-      return `<p>${bold(esc(p))}</p>`;
+      // The site's own note under an answer reads apart from the answer.
+      return `<p${/^Note: /.test(p) ? ' class="site-note"' : ''}>${bold(esc(p))}</p>`;
     }
 
     // ── Feedback widget ──────────────────────────────────────────────────────
@@ -2133,7 +2140,7 @@
     // submarines for "What ships did Pampanito sink?" (5 October 2026).
     // _test/test_suggestion_balloons.py checks every id here is answerable.
     const DEFAULT_SUGGESTIONS = [
-      { q: 'How deep could a Balao-class submarine dive?', faq: 'faq_1344' },
+      { q: 'How deep could a Balao-class submarine dive?', faq: 'faq_1397' },
       { q: 'How many men were in the crew?',      faq: 'faq_1118' },
       { q: 'How long were patrols?',              faq: 'faq_1094' },
       { q: 'Were U.S. submarines successful during the war?', faq: 'faq_1108' },

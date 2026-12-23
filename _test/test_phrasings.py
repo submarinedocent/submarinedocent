@@ -64,6 +64,9 @@ def main():
 
     # 1. A phrasing routes its wording to its record.
     q, target = "what did they do for fun", "faq_1185"
+    # The live record gained this wording as a phrasing on 22 December 2026;
+    # start from the record without one, as this test always assumed.
+    put(target, {"phrasings": []})
     check("premise: without a phrasing the question misses its record", ask(q) != target, ask(q))
     r = put(target, {"phrasings": [q]})
     check("phrasing saved", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
@@ -75,6 +78,10 @@ def main():
     check("phrasing persisted to the corpus file", saved[target].get("phrasings") == [q])
 
     # 2. The guard: a short question does not ride a phrasing it barely shares.
+    # faq_1079's own phrasings ("How long is the boat?", "How big was a WW2
+    # sub?", 22 December 2026) would win either way; clear them so the guard
+    # is what decides.
+    put("faq_1079", {"phrasings": []})
     before = ask("how big is the boat?")
     put("faq_1194", {"phrasings": ["how big is a torpedo"]})
     check("guard: 'how big is the boat?' does not move to the torpedo record",

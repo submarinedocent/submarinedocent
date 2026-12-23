@@ -25,8 +25,9 @@ from seed_guard import load_app
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALLOWED = {"q", "faq_id", "museum_id", "date", "via", "source_id", "answer",
-           "top_id", "top_score", "unexplained"}
-# Answered from the 1946 manual on the seed, not from a record.
+           "top_id", "top_score", "unexplained", "reason"}
+# The 1946 manual ranks first for this on the seed.  It answered visitors until
+# 20 December 2026; now the visitor gets the fallback.
 MANUAL_QUESTION = "What is the hydraulic accumulator?"
 
 failures = []
@@ -70,10 +71,11 @@ def main():
           m._redact_contact("Did SS-383 patrol in 1944-1945?") == "Did SS-383 patrol in 1944-1945?")
 
     resp, r = ask(MANUAL_QUESTION)
-    check("a manual answer is logged without an id, with its source",
-          r and r.get("faq_id") is None and str(r.get("source_id", "")).startswith("fsm_"), r)
-    check("and with the text the visitor was given",
-          r and r.get("answer") and r["answer"] == resp.get("answer_short"), r)
+    check("the manual does not answer: the visitor gets the fallback",
+          resp.get("answer_short") == m.FALLBACK_ANSWER and not resp.get("citations"), resp.get("answer_short"))
+    check("logged as fallback, reason manual, with the manual record that ranked first",
+          r and r.get("faq_id") == "fallback" and r.get("reason") == "manual"
+          and str(r.get("top_id", "")).startswith("fsm_") and "answer" not in r, r)
 
     ask("torpedo")
     ask("What colour was the admiral's favourite teapot on Tuesdays?")

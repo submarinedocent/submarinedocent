@@ -46,13 +46,14 @@ hide 1c64255  A link to Ask the Docent at the top of the Get Involved page; too 
 say a193764 Short video clips now play under more than 70 answers, starting at the moment that answers the question.
 say aac516b Museum pages now show their answers' videos.
 say 384ec90 The welcome page is now a single screen that gets you to Ask the Docent, the FAQs or Eternal Patrol in one click. Everything that used to sit below it, from the spoken welcome to the acknowledgments, now has its own About page.
+say bb0755f New on the About page: how this site was built, with a video of the technical workflow.
 say f329539 A new Get Involved page explains how you can help keep this project going, from code to research to museum work. It is linked from the menu at the top of every page and from the welcome page.
 say 7b67f5b Ask the Docent is now in the menu at the top of every page.
 hide 0b119e6 Eternal Patrol table scrolls inside its own box on phones; layout fix, not visitor news.
 hide a2451ad  Site banner softened to "New and growing" for the film launch; a tone change, not visitor news.
 hide 3db47e3  Icons on the FAQ category cards; a look, not visitor news.
 say 0ae5f45 A short film by Anthropic features this site. Watch it on the About page.
-say 2b3e93f USS Pampanito's page in Museums now lists every question and answer about her.
+hide 2b3e93f Pampanito's museum page listing; announced with the reload of her records, not before.
 hide bc51c80 Heading order for a boat's questions; shows only once headings are set, not separate news.
 hide 8b36862 FAQ editor drafts; an editing tool, not visitor news.
 hide a282a16 FAQ editor Trash; an editing tool, not visitor news.
@@ -62,3 +63,11 @@ hide 8ab3135 Seed refresh leaves drafts out; maintenance, not visitor news.
 hide 05df8be Ignore a local trash file; maintenance, not visitor news.
 hide 20c7f4e Separate admin logins; editing tools, not visitor news.
 hide 17c1522 Editor shows who last changed a record; editing tool, not visitor news.
+hide 82ccd0c Category delete guard; editing tool, not visitor news.
+say 7f6d594 Ask the Docent no longer quotes the 1946 Navy manual. When none of our answers fits your question, it offers to pass it to our historians.
+say 7c1a148 Tables in answers are easier to read: they slide sideways on a phone, show their lines on the museum pages, and read row by row in Ask the Docent.
+hide 4607f80 A heading for the Pampanito records; announced with the load.
+hide 2de393e Links on Pampanito's page; announced with the load.
+say 0023db3 USS Pampanito has her own history section, written by docent Dwight Naset: 35 answers on her building, her six war patrols, and the rescue of 73 Allied prisoners of war.
+hide 3b61db5 Trash put-back for records deleted before the Trash; editing tool, not visitor news.
+hide 05882f4 Pampanito heading names; announced with the load.

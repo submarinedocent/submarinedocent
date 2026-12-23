@@ -111,7 +111,8 @@ def main():
     # bookkeeping, not the record's content.
     check("saving a heading changes no other field",
           {k: v for k, v in rec.items() if k not in ("heading", "updated_by", "updated_at")}
-          == {k: v for k, v in before.items() if k not in ("updated_by", "updated_at")}, "other fields changed")
+          == {k: v for k, v in before.items() if k not in ("heading", "updated_by", "updated_at")},
+          "other fields changed")
 
     r = client.put(f"/admin/faq/{cid}", json={"title": target["title"], "text": target["text"]}, headers=auth)
     check("a save without the field keeps the heading", (stored(cid) or {}).get("heading") == "The rescue")
@@ -144,8 +145,8 @@ def main():
     boats = {b["hull"]: b for b in client.get("/api/boats").json()}
     check("/api/boats gives Pampanito's heading order",
           boats.get("SS-383", {}).get("heading_order") == [
-              "Building and naming", "War patrols", "Third war patrol: attacks and rescue",
-              "The crew", "After the war", "The boat herself"],
+              "Building and the voyage to Hawaii", "First and second patrols", "Third patrol and the rescue",
+              "Fourth to sixth patrols", "After the war", "The boat herself"],
           str(boats.get("SS-383", {}).get("heading_order")))
     check("a boat without a list gives an empty one", boats.get("SS-224", {}).get("heading_order") == [])
 

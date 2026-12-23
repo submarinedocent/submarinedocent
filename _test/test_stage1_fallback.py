@@ -162,7 +162,7 @@ def main() -> int:
         try:
             ask("Why was the sail fairwater cut down?", headers={})
             ask("How many men were in the crew?", headers={})
-            manual, _ = ask("how did sonar work", headers={})   # answered from the manual
+            manual, _ = ask("how did sonar work", headers={})   # the manual ranks first
             refused, _ = ask("What is msw", headers={})
             ask("tdu", headers={})                              # one word: the short-query prompt
             ask("Why was the sail fairwater cut down?")      # test traffic: not logged
@@ -173,15 +173,22 @@ def main() -> int:
     if len(lines) == 5:
         fb, ok, man, ref, short = lines
         check("a short query logged as short_query", short.get("faq_id") == "short_query", str(short))
-        # Until 6 October 2026 an answer from the manual was logged as a refusal.
-        check("premise: sonar is answered, not from an FAQ", manual is None, f"got {manual}")
-        check("manual answer not logged as a refusal",
-              man.get("faq_id") is None and str(man.get("source_id") or "").startswith("fsm_"), str(man))
-        check("premise: 'What is msw' is refused", refused == "refusal", f"got {refused}")
-        check("refusal logged as refusal", ref.get("faq_id") == "refusal", str(ref))
-        check("fallback logged as fallback", fb.get("faq_id") == "fallback", str(fb))
+        # Since 20 December 2026 every way of not answering gives the visitor
+        # the fallback and logs "fallback", with the reason.  Before then the
+        # manual answered visitors, and "nothing matched" showed different
+        # words from the recording and was logged "refusal".
+        check("the manual does not answer: fallback", manual == "fallback", f"got {manual}")
+        check("logged as fallback, reason manual",
+              man.get("faq_id") == "fallback" and man.get("reason") == "manual"
+              and str(man.get("top_id") or "").startswith("fsm_"), str(man))
+        check("nothing matched: fallback too", refused == "fallback", f"got {refused}")
+        check("logged as fallback, reason no_match",
+              ref.get("faq_id") == "fallback" and ref.get("reason") == "no_match", str(ref))
+        check("the floor: logged as fallback, reason floor",
+              fb.get("faq_id") == "fallback" and fb.get("reason") == "floor", str(fb))
+        check("no line is logged as refusal any more", not any(l.get("faq_id") == "refusal" for l in lines))
         # "via" (click or typed) joined every line on 22 October 2026.
-        check("fallback line keys", set(fb) == {"q", "faq_id", "museum_id", "date",
+        check("fallback line keys", set(fb) == {"q", "faq_id", "museum_id", "date", "reason",
                                                 "top_id", "top_score", "unexplained", "via"}, str(sorted(fb)))
         check("date only, no time", len(fb.get("date", "")) == 10, fb.get("date", ""))
         check("unexplained at or over the floor", (fb.get("unexplained") or 0) >= m.MAX_UNEXPLAINED_IDF, str(fb))

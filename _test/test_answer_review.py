@@ -98,10 +98,10 @@ def main():
              "category": "typo", "reason": "Matching punctuation."}
     air = {"question": q_air, "got": {"outcome": "record", "faq_id": "faq_1154"},
            "fixes": [point, draft, typo1, typo2]}
-    quote = next(s for s in rec("faq_1344")["text"].replace("<p>", "").split(". ") if "600 feet" in s)
+    quote = next(s for s in rec("faq_1397")["text"].replace("<p>", "").split(". ") if "600 feet" in s)
     factual = {"question": "How deep could a Balao-class submarine dive?",
-               "got": {"outcome": "record", "faq_id": "faq_1344"},
-               "fixes": [{"type": "factual", "faq_id": "faq_1344", "quote": quote, "concern": "Needs a source.",
+               "got": {"outcome": "record", "faq_id": "faq_1397"},
+               "fixes": [{"type": "factual", "faq_id": "faq_1397", "quote": quote, "concern": "Needs a source.",
                           "category": "factual", "reason": "Sources awaited."}]}
 
     # ── Intake and its key ───────────────────────────────────────────────────
@@ -283,7 +283,7 @@ def main():
     got = post([{"question": q2, "got": {"outcome": "fallback"},
                  "fixes": [draft, dict(point, phrasing=q2)]}]).json()
     two = got["accepted"][0]["item_id"]
-    edited = {"type": "new_faq", "title": "How did the high-pressure air compressors work?", "note": draft["note"]}
+    edited = {"type": "new_faq", "title": "What powered the high-pressure air compressors?", "note": draft["note"]}
     check("Edit then apply keeps each fix's type",
           apply(two, by="IG", fix_ids=["f1"], edits={"f1": {"type": "point_to_faq", "faq_id": "faq_1326"}}).status_code == 400)
     check("an edited fix is validated like intake",

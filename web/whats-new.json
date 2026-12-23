@@ -1,6 +1,59 @@
 {
   "entries": [
     {
+      "week_ending": "2026-12-18",
+      "from": "2026-12-11",
+      "to": "2026-12-18",
+      "generated": "2026-12-18T07:35:38-08:00",
+      "commits_total": 22,
+      "commits_listed": 4,
+      "totals": [
+        {
+          "label": "Answers",
+          "was": 377,
+          "now": 377
+        },
+        {
+          "label": "Videos",
+          "was": 103,
+          "now": 103
+        },
+        {
+          "label": "Museums listed",
+          "was": 20,
+          "now": 20
+        },
+        {
+          "label": "Museum pages",
+          "was": 2,
+          "now": 2
+        }
+      ],
+      "groups": [
+        {
+          "area": "Pages and layout",
+          "changes": [
+            {
+              "sha": "715bbee",
+              "summary": "FAQ editor: Save confirms on the button, only after the server replies"
+            },
+            {
+              "sha": "26ad9bb",
+              "summary": "FAQ editor search: a number that is no record's ID searches the text"
+            },
+            {
+              "sha": "e3bc17b",
+              "summary": "FAQ editor: search by ID"
+            },
+            {
+              "sha": "03c1b9d",
+              "summary": "FAQ editor: reload a record from the server when it is opened"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "week_ending": "2026-12-04",
       "from": "2026-11-27",
       "to": "2026-12-04",

@@ -130,6 +130,11 @@
       margin-left: 8px;
     }
 
+    #boat-filter-bar .boat-byline {
+      margin-top: 6px;
+      font-style: italic;
+    }
+
     #boat-filter-bar .boat-links {
       margin-top: 6px;
     }
@@ -937,6 +942,22 @@
       color: #444d56;
     }
 
+    /* The site's own note under an answer (a blockquote): set apart, because
+       the answer above it is in its author's words. */
+    .faq-answer blockquote {
+      margin: 16px 0 0;
+      padding: 10px 14px;
+      border-left: 3px solid #b08800;
+      background: #fbf7ea;
+      border-radius: 0 6px 6px 0;
+    }
+
+    .faq-answer blockquote p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
     .faq-answer td,
     .faq-answer th {
       border: 1px solid #d0d7de;
@@ -949,6 +970,15 @@
     .faq-answer th p {
       margin: 0;
       line-height: 1.4;
+    }
+
+    /* A wide table slides sideways inside the answer; the card clips whatever
+       sticks out of it, so on a phone the last columns could not be reached. */
+    @media (max-width: 700px) {
+      .faq-answer table {
+        display: block;
+        overflow-x: auto;
+      }
     }
 
     .faq-answer strong,
@@ -1434,11 +1464,19 @@
       'Navigation': '🧭',
       'Diving and Surfacing': '🌊',
       'Guns': '💣',
-      'Boat Histories': '📜',
+      'Mechanicals (in progress)': '🔧',
       'Torpedoes': '💥',
       'Japanese Submarines and Torpedoes': '🎌',
       'Stories and More': '📖',
     };
+    // Every boat's history category ("USS Cod History", "USS Pampanito
+    // History", and any added later) shares the scroll, by pattern
+    // (22 December 2026).  _test/test_category_icons.py reads both.
+    const BOAT_HISTORY_ICON = '📜';
+    const BOAT_HISTORY_RE = /^USS .+ History$/;
+    function categoryIcon(category) {
+      return CAT_ICONS[category] || (BOAT_HISTORY_RE.test(category) ? BOAT_HISTORY_ICON : '📄');
+    }
 
     let allGroups = [];
     let activeCategory = 'all';
@@ -1607,7 +1645,7 @@
         card.tabIndex = 0;
         card.setAttribute('role', 'button');
         card.setAttribute('aria-label', `${group.category}, ${group.faqs.length} FAQs`);
-        const icon = CAT_ICONS[group.category] || '📄';
+        const icon = categoryIcon(group.category);
         card.innerHTML = `
           <span class="cat-card-icon">${icon}</span>
           <div class="cat-card-body">
@@ -1956,10 +1994,12 @@
         return;
       }
       const boat = boatsWithRecords().find(b => b.hull === activeBoat);
+      const byline = (boatInfo.get(activeBoat) || {}).byline;
       const links = ((boatInfo.get(activeBoat) || {}).links || [])
         .map(l => `<a href="${escHtml(l.url)}">${escHtml(l.label)}</a>`).join(' · ');
       bar.innerHTML = `Showing records about <strong>${escHtml(boat ? boat.name : activeBoat)}</strong>
         <button type="button" id="btn-clear-boat">Show all boats</button>
+        ${byline ? `<div class="boat-byline">${escHtml(byline)}</div>` : ''}
         ${links ? `<div class="boat-links">Also: ${links}</div>` : ''}`;
       bar.style.display = 'block';
       document.getElementById('btn-clear-boat').addEventListener('click', () => {
