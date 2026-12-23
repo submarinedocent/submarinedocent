@@ -53,6 +53,16 @@ def main():
 
     check("boats table loaded", "SS-383" in m.BOATS and "SS-224" in m.BOATS, f"{len(m.BOATS)} boats")
 
+    boats = {b["hull"]: b for b in client.get("/api/boats").json()}
+    check("a boat's byline is served", boats["SS-383"]["byline"] == m.BOATS["SS-383"]["byline"] != "")
+    check("a boat without a byline gets an empty one", boats["SS-224"]["byline"] == "")
+
+    # A site note under an answer is a blockquote: a save keeps it, and Ask
+    # the Docent reads it as its own paragraph.
+    noted = "<p>Answer.</p>\n\n<blockquote><p>Note: a source.</p></blockquote>"
+    check("a save keeps a site note", "<blockquote><p>Note: a source.</p></blockquote>" in m._normalize_faq_html(noted))
+    check("a site note is its own paragraph", m.html_to_speakable(noted) == "Answer.\n\nNote: a source.")
+
     target = next(e for e in m.FAQ_ALL if e["chunk_id"].startswith("faq_") and not e.get("museum_id"))
     cid = target["chunk_id"]
 

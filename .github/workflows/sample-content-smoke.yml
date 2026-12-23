@@ -107,6 +107,9 @@ jobs:
       - name: FAQ trash test
         run: python3 _test/test_faq_trash.py
 
+      - name: Put deleted records back in the Trash
+        run: python3 _test/test_faq_trash_putback.py
+
       - name: Category delete refuses a category with records
         run: python3 _test/test_category_delete.py
 
@@ -201,6 +204,11 @@ jobs:
       # Self-retrieval checks faq_id only; this checks the words a visitor reads.
       - name: FAQ answer opening test
         run: python3 _test/test_faq_answer_opening.py
+        env:
+          CONTENT_ROOT: corpora
+
+      - name: Table answers read one line per row
+        run: python3 _test/test_table_answers.py
         env:
           CONTENT_ROOT: corpora
 

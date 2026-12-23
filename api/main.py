@@ -3236,6 +3236,18 @@ def _question_unanswered(q_tokens: List[str], ch: Dict[str, Any]) -> Tuple[bool,
 # Synthesis: Extractive now, OpenAI later (stubbed)
 # ------------------------------------------------------------
 
+def _table_row_line(match: "re.Match[str]") -> str:
+    """One table row as one line: its cells in order, joined by a middle dot.
+
+    Cells are stored with a paragraph inside, so without this every cell became
+    a paragraph of its own and a small table read as a column of loose numbers.
+    Empty cells are left out.
+    """
+    cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]\s*>", match.group(1), flags=re.I | re.S)
+    texts = [re.sub(r"(?:<[^>]+>|&nbsp;|\s)+", " ", c).strip() for c in cells]
+    return "<p>" + " · ".join(t for t in texts if t) + "</p>"
+
+
 def html_to_speakable(value: str) -> str:
     """Convert rich-text FAQ HTML into plain prose with paragraph breaks.
 
@@ -3258,6 +3270,7 @@ def html_to_speakable(value: str) -> str:
     # both hard-wrap their markup mid-sentence.  Collapse them before inserting
     # our own breaks, or the wrapping leaks into the spoken answer.
     v = re.sub(r"\s+", " ", v)
+    v = re.sub(r"<tr\b[^>]*>(.*?)</tr\s*>", _table_row_line, v, flags=re.I | re.S)
     v = re.sub(r"<br\s*/?>", "\n", v, flags=re.I)
     v = re.sub(r"</(p|div|li|h[1-6]|tr|blockquote)\s*>", "\n\n", v, flags=re.I)
     v = re.sub(r"<li\b[^>]*>", "• ", v, flags=re.I)
@@ -5153,6 +5166,9 @@ def public_boats():
          # link is listed even before any record carries it, so the page it
          # links to always has a way in.
          "links": [l for l in (b.get("links") or []) if str(l.get("url") or "").startswith("/")],
+         # Who wrote this boat's answers, shown at the top of its museum page
+         # and boat view.  Set in corpora/boats.jsonl.
+         "byline": " ".join(str(b.get("byline") or "").split()),
          # The order of this boat's headings on its museum page and the FAQ
          # page's boat view (web/faq-headings.js); headings not listed follow
          # it, and "Other questions" is always last.  Set in corpora/boats.jsonl.
@@ -6355,6 +6371,50 @@ def list_faq_trash():
                     "deleted_at": e.get("deleted_at", ""), "days_left": days_left,
                     "id_in_use": any(x.get("chunk_id") == e.get("chunk_id") for x in FAQ_ALL)})
     return sorted(out, key=lambda r: r["deleted_at"], reverse=True)
+
+
+@app.post("/admin/faq-trash")
+async def put_back_in_trash(request: Request):
+    """Put saved copies of deleted records into the Trash, as hidden drafts.
+
+    For records deleted before the Trash existed (30 on 15 December 2026):
+    once in the Trash, the ordinary restore brings each back with its own ID,
+    still a draft, and one ordinary save sets its text and publishes it, so a
+    visitor never sees the saved text.  Body: {"records": [record, ...]}.
+
+    Only an ID that was issued before (below the next number), is not on the
+    site and is not already in the Trash is accepted; all or nothing.
+    """
+    body = await request.json()
+    records = body.get("records") if isinstance(body, dict) else None
+    if not isinstance(records, list) or not records:
+        raise HTTPException(status_code=400, detail="records must be a non-empty list")
+    with _faq_write_lock:
+        trash = _trash_load()
+        in_trash = {e.get("chunk_id") for e in trash}
+        in_use = {e.get("chunk_id") for e in FAQ_ALL}
+        next_number = _next_faq_number()
+        now = _trash_dt.datetime.now(_trash_dt.timezone.utc).isoformat(timespec="seconds")
+        incoming, seen = [], set()
+        for rec in records:
+            cid = str((rec or {}).get("chunk_id") or "") if isinstance(rec, dict) else ""
+            m = re.fullmatch(r"faq_(\d+)", cid)
+            if not m:
+                raise HTTPException(status_code=400, detail=f"{cid or 'a record'}: only faq_NNN records can be put back")
+            if cid in in_use or cid in in_trash or cid in seen:
+                raise HTTPException(status_code=409, detail=f"{cid} is on the site or already in the Trash; nothing was added")
+            if int(m.group(1)) >= next_number:
+                raise HTTPException(status_code=400, detail=f"{cid} was never issued; nothing was added")
+            if not str(rec.get("title") or "").strip() or not str(rec.get("text") or "").strip():
+                raise HTTPException(status_code=400, detail=f"{cid}: title and text are required")
+            seen.add(cid)
+            entry = json.loads(json.dumps(rec))
+            entry["draft"] = True   # restored hidden; published only by a later save
+            entry["deleted_at"] = now
+            entry.pop("deleted_by", None)
+            incoming.append(entry)
+        _trash_write(trash + incoming)
+    return {"status": "in_trash", "chunk_ids": [e["chunk_id"] for e in incoming]}
 
 
 @app.post("/admin/faq-trash/{chunk_id}/restore")
