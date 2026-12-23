@@ -78,6 +78,10 @@ def main():
     check("phrasing persisted to the corpus file", saved[target].get("phrasings") == [q])
 
     # 2. The guard: a short question does not ride a phrasing it barely shares.
+    # faq_1079's own phrasings ("How long is the boat?", "How big was a WW2
+    # sub?", 22 December 2026) would win either way; clear them so the guard
+    # is what decides.
+    put("faq_1079", {"phrasings": []})
     before = ask("how big is the boat?")
     put("faq_1194", {"phrasings": ["how big is a torpedo"]})
     check("guard: 'how big is the boat?' does not move to the torpedo record",
