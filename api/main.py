@@ -1901,7 +1901,12 @@ def _tokenize_cached(text: str, keep_soft: bool) -> Tuple[str, ...]:
 
 
 def _tokenize_uncached(text: str, keep_soft: bool = True) -> List[str]:
-    text = (text or "").lower()
+    # Markup is not content: a pasted <span style="color: ..."> made "color"
+    # a word of faq_1401 and faq_1402, and they answered "What's your
+    # favorite color?" (22 December 2026).
+    text = re.sub(r"<!--.*?-->", " ", text or "", flags=re.S)
+    text = html.unescape(re.sub(r"<[^>]*>", " ", text))
+    text = text.lower()
     # Preserve known hyphenated terms before stripping punctuation
     text = re.sub(r"\bv-mail\b", "vmail", text)
     text = re.sub(r"\bjn-25\b", "jn25", text)
