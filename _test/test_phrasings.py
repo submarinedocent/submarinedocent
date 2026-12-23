@@ -64,6 +64,9 @@ def main():
 
     # 1. A phrasing routes its wording to its record.
     q, target = "what did they do for fun", "faq_1185"
+    # The live record gained this wording as a phrasing on 22 December 2026;
+    # start from the record without one, as this test always assumed.
+    put(target, {"phrasings": []})
     check("premise: without a phrasing the question misses its record", ask(q) != target, ask(q))
     r = put(target, {"phrasings": [q]})
     check("phrasing saved", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
