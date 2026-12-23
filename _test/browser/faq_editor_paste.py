@@ -119,6 +119,10 @@ def main():
             check("bold and italics given by style become tags, and the not-bold wrapper is not bold",
                   "<b>Bold run</b>" in out and "<i> italic run</i>" in out and not out.startswith("<b>"), out)
 
+            print("  2b. an empty italic holding a space, as Word leaves it")
+            cancelled, out = paste('<p>these WW2 boats<i> </i>and boats<i>&nbsp;</i></span><span style="font-size:12pt">had a</span></p>')
+            check("the space stays: no words run together", "boats and boats had a" in out and "<i>" not in out, out)
+
             print("  3. a javascript: link")
             cancelled, out = paste(UNSAFE)
             check("the link goes and its words stay", "<a" not in out and "not follow" in out, out)

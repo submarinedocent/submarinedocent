@@ -1592,8 +1592,12 @@
       };
       walk(doc.body, out);
       // Word marks spacing with empty paragraphs; the site spaces paragraphs itself.
+      // An empty bold or italic that holds a space is that space: "boats<i> </i>and"
+      // must stay "boats and".
       out.querySelectorAll('p, b, strong, i, em').forEach(n => {
-        if (!n.textContent.replace(/[\s\u00a0]/g, '') && !n.querySelector('br, table')) n.remove();
+        if (n.textContent.replace(/[\s\u00a0]/g, '') || n.querySelector('br, table')) return;
+        if (n.tagName === 'P' || !n.textContent) n.remove();
+        else n.replaceWith(document.createTextNode(' '));
       });
       return out.innerHTML.trim();
     }
