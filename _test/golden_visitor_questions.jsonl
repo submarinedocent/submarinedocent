@@ -1,5 +1,5 @@
-{"question": "how deep could the sub dive", "accept": ["faq_1301", "faq_1344"], "prod_2026_10_01": "faq_1305", "with_patch": "faq_1305"}
-{"question": "what's the max depth of a WWII submarine", "accept": ["faq_1301", "faq_1344"], "prod_2026_10_01": "faq_1219", "with_patch": "faq_1301"}
+{"question": "how deep could the sub dive", "accept": ["faq_1397"], "prod_2026_10_01": "faq_1305", "with_patch": "faq_1305", "changed": "2026-12-22: the records it expected were merged into the general answer and went to the Trash (17 to 19 Dec)"}
+{"question": "what's the max depth of a WWII submarine", "accept": ["faq_1397"], "prod_2026_10_01": "faq_1219", "with_patch": "faq_1301", "changed": "2026-12-22: the records it expected were merged into the general answer and went to the Trash (17 to 19 Dec)"}
 {"question": "how do submarines go underwater", "accept": ["faq_1289", "faq_1290", "faq_1291"], "prod_2026_10_01": "faq_1100", "with_patch": "faq_1290"}
 {"question": "how long does it take to dive", "accept": ["faq_1291", "faq_1317"], "prod_2026_10_01": "faq_1290", "with_patch": "faq_1290"}
 {"question": "how did they come back up to the surface", "accept": ["faq_1325", "faq_1329", "faq_1330"], "prod_2026_10_01": "faq_1052", "with_patch": "faq_1370"}
@@ -12,7 +12,7 @@
 {"question": "how did they get fresh air underwater", "accept": ["faq_1104", "faq_1105", "faq_1170"], "prod_2026_10_01": "faq_799", "with_patch": "faq_799"}
 {"question": "how long was a patrol", "accept": ["faq_1094", "faq_1348"], "prod_2026_10_01": "faq_1102", "with_patch": "faq_1102"}
 {"question": "what was the range of a fleet boat", "accept": ["faq_1091", "faq_1092"], "prod_2026_10_01": "faq_1267", "with_patch": "faq_1267"}
-{"question": "top speed of a gato class sub", "accept": ["faq_1090", "faq_1345"], "prod_2026_10_01": "faq_1345", "with_patch": "faq_1345"}
+{"question": "top speed of a gato class sub", "accept": ["faq_1090", "faq_1398"], "prod_2026_10_01": "faq_1345", "with_patch": "faq_1345", "changed": "2026-12-22: the records it expected were merged into the general answer and went to the Trash (17 to 19 Dec)"}
 {"question": "did they run on diesel or batteries", "accept": ["faq_1090", "faq_1290", "faq_778", "faq_779", "faq_780", "faq_782"], "prod_2026_10_01": "faq_778", "with_patch": "faq_778"}
 {"question": "how many guys were on the crew", "accept": ["faq_1118"], "prod_2026_10_01": "faq_1118", "with_patch": "faq_1118"}
 {"question": "where did everyone sleep", "accept": ["faq_1119", "faq_1160"], "prod_2026_10_01": "shorts_short_4_0004", "with_patch": "shorts_short_4_0004", "pending_replacement": "fix_002 removed 2 Oct 2026 (pam_-derived); re-point accept to the replacement record when it exists"}
@@ -93,7 +93,7 @@
 {"question": "what is the conning tower", "accept": ["faq_785"], "prod_2026_10_01": "faq_785", "with_patch": "faq_785"}
 {"question": "what's the maneuvering room", "accept": ["faq_604"], "prod_2026_10_01": "faq_604", "with_patch": "faq_604"}
 {"question": "why are the doors round", "accept": ["faq_600", "faq_601"], "prod_2026_10_01": "faq_1376", "with_patch": "faq_1376"}
-{"question": "how thick is the hull", "accept": ["faq_1343"], "prod_2026_10_01": "faq_1343", "with_patch": "faq_1343"}
+{"question": "how thick is the hull", "accept": ["faq_1396"], "prod_2026_10_01": "faq_1343", "with_patch": "faq_1343", "changed": "2026-12-22: the records it expected were merged into the general answer and went to the Trash (17 to 19 Dec)"}
 {"question": "what is a sub vs a ship", "accept": ["faq_591"], "prod_2026_10_01": "faq_591", "with_patch": "faq_591"}
 {"question": "how are modern subs different", "accept": ["faq_800"], "prod_2026_10_01": "faq_800", "with_patch": "faq_800"}
 {"question": "how big was a ww2 sub", "accept": ["faq_1079", "faq_1342"], "prod_2026_10_01": "faq_1079", "with_patch": "faq_1079"}
@@ -118,7 +118,7 @@
 {"question": "what ships did Cod sink", "accept": ["faq_1367"], "added": "2026-10-06, boat-name ranking (Reddit report: typed 'what ships did the Pampanito sink' answered by faq_1272)"}
 {"question": "how often do you dump your sanitary tanks", "accept": ["faq_1114"], "added": "2026-10-06, visitor log: refused by the 7.0 floor although the record answers it"}
 {"question": "What was the temperature and humidity like serving in the Pacific?", "accept": ["faq_1171"], "added": "2026-10-06, visitor log: refused by the 7.0 floor although the record answers it"}
-{"question": "what were the diving depth differences between Balao and Gato class boats", "accept": ["faq_1301"], "added": "2026-10-06, visitor log: refused by the 7.0 floor although the record answers it"}
+{"question": "what were the diving depth differences between Balao and Gato class boats", "accept": ["faq_1397"], "added": "2026-10-06, visitor log: refused by the 7.0 floor although the record answers it", "changed": "2026-12-22: the records it expected were merged into the general answer and went to the Trash (17 to 19 Dec)"}
 {"question": "Has anyway ever escaped a submarine?", "accept": ["faq_1088"], "tag": "typo", "added": "2026-10-06, visitor log: refused by the 7.0 floor although the record answers it; a misspelling ('anyway' for 'anyone'), kept failing on purpose: no spelling correction"}
 {"question": "Where did the crew sleep?", "accept": ["faq_1160"], "current_2026_10_31": "faq_1162", "added": "2026-10-31, tour rating of 2 Oct: the answer missed the question; still misses"}
 {"question": "What did the crew eat?", "accept": ["faq_1177"], "current_2026_10_31": "faq_1178", "added": "2026-10-31, tour rating of 2 Oct: the answer missed the question; still misses"}
