@@ -1387,6 +1387,13 @@
         markEdited();
         syncSourceFromEditor();
       });
+      editor.addEventListener('paste', e => {
+        const html = e.clipboardData && e.clipboardData.getData('text/html');
+        if (!html) return;                     // plain text arrives as text already
+        e.preventDefault();
+        const clean = cleanPastedHtml(html);
+        if (!pasteCleanHtml(editor, clean)) document.execCommand('insertHTML', false, clean);
+      });
       source.addEventListener('input', () => {
         markEdited();
       });
@@ -1512,6 +1519,107 @@
       }
 
       return wrapper.innerHTML.trim();
+    }
+
+    // ── Paste: keep what a visitor reads, drop how the source looked ──
+    // Word, Google Docs and web pages paste their own fonts, sizes and colours
+    // as inline styles, and the site then shows them (7pt text, grey text,
+    // Word's mso- rules).  What is kept: paragraphs, line breaks, bold and
+    // italics (by tag, or by style as Google Docs and Word mark them), links
+    // to a web, mail or site address, and structure: lists, tables, superscripts
+    // and block quotes.  Everything else is unwrapped to its text, with every
+    // attribute but a link's href and a cell's span.  Headings become
+    // paragraphs; images are dropped (upload them with the button).
+    const PASTE_TAGS = {
+      P: 'p', BR: 'br', B: 'b', STRONG: 'strong', I: 'i', EM: 'em', UL: 'ul', OL: 'ol', LI: 'li',
+      SUP: 'sup', SUB: 'sub', BLOCKQUOTE: 'blockquote', TABLE: 'table', THEAD: 'thead', TBODY: 'tbody',
+      TFOOT: 'tfoot', TR: 'tr', TD: 'td', TH: 'th',
+    };
+    const PASTE_AS_PARAGRAPH = /^(H[1-6]|PRE)$/;
+    const PASTE_BLOCKS = /^(P|DIV|H[1-6]|PRE|UL|OL|LI|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|BLOCKQUOTE|SECTION|ARTICLE)$/;
+    const PASTE_DROP = 'style, script, meta, link, title, xml, head, img, svg, object, iframe, video, audio, input, button';
+    const PASTE_HREF = /^(https?:|mailto:|\/|#)/i;
+
+    function pasteWeight(node) {
+      const w = (node.style && node.style.fontWeight) || '';
+      if (w === 'bold' || w === 'bolder' || Number(w) >= 600) return 'bold';
+      if (w === 'normal' || w === 'lighter' || (w && Number(w) < 600)) return 'normal';
+      return '';
+    }
+
+    function pasteItalic(node) {
+      const s = (node.style && node.style.fontStyle) || '';
+      return s === 'italic' || s === 'oblique' ? 'italic' : s === 'normal' ? 'normal' : '';
+    }
+
+    function cleanPastedHtml(html) {
+      const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+      doc.querySelectorAll(PASTE_DROP).forEach(n => n.remove());
+      const out = document.createElement('div');
+      const walk = (from, to) => {
+        for (const child of Array.from(from.childNodes)) {
+          if (child.nodeType === Node.TEXT_NODE) { to.appendChild(document.createTextNode(child.nodeValue.replace(/\u00a0/g, ' '))); continue; }
+          if (child.nodeType !== Node.ELEMENT_NODE) continue;          // comments, Word's conditionals
+          const tag = child.tagName.toUpperCase();
+          let made = null;
+          if (tag === 'A') {
+            const href = (child.getAttribute('href') || '').trim();
+            if (PASTE_HREF.test(href)) { made = document.createElement('a'); made.setAttribute('href', href); }
+          } else if (PASTE_AS_PARAGRAPH.test(tag)
+                     || (tag === 'DIV' && !Array.from(child.children).some(c => PASTE_BLOCKS.test(c.tagName.toUpperCase())))) {
+            made = document.createElement('p');
+          } else if (PASTE_TAGS[tag] && !((tag === 'B' || tag === 'STRONG') && pasteWeight(child) === 'normal')
+                     && !((tag === 'I' || tag === 'EM') && pasteItalic(child) === 'normal')) {
+            // Google Docs wraps a whole paste in <b style="font-weight:normal">: not bold.
+            made = document.createElement(PASTE_TAGS[tag]);
+            if (tag === 'TD' || tag === 'TH') {
+              for (const a of ['colspan', 'rowspan']) {
+                const n = Number.parseInt(child.getAttribute(a) || '', 10);
+                if (n > 1) made.setAttribute(a, String(n));
+              }
+            }
+          }
+          let inner = made;
+          const wrap = name => {
+            const w = document.createElement(name);
+            if (inner) inner.appendChild(w); else made = w;
+            inner = w;
+          };
+          if (pasteWeight(child) === 'bold' && !/^(B|STRONG|TH)$/.test(tag)) wrap('b');
+          if (pasteItalic(child) === 'italic' && !/^(I|EM)$/.test(tag)) wrap('i');
+          if (made) { to.appendChild(made); walk(child, inner); } else walk(child, to);
+        }
+      };
+      walk(doc.body, out);
+      // Word marks spacing with empty paragraphs; the site spaces paragraphs itself.
+      out.querySelectorAll('p, b, strong, i, em').forEach(n => {
+        if (!n.textContent.replace(/[\s\u00a0]/g, '') && !n.querySelector('br, table')) n.remove();
+      });
+      return out.innerHTML.trim();
+    }
+
+    // Inserted through a Range, not execCommand('insertHTML'): Chrome's
+    // insertHTML adds style spans of its own to match the text around it.
+    function pasteCleanHtml(editor, html) {
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount || !editor.contains(sel.getRangeAt(0).commonAncestorContainer)) return false;
+      const range = sel.getRangeAt(0);
+      range.deleteContents();
+      const holder = document.createElement('div');
+      holder.innerHTML = html;
+      const frag = document.createDocumentFragment();
+      let last = null;
+      while (holder.firstChild) last = frag.appendChild(holder.firstChild);
+      range.insertNode(frag);
+      if (last) {
+        const after = document.createRange();
+        after.setStartAfter(last);
+        after.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(after);
+      }
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
     }
 
     function getEditorNodes() {
