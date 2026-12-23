@@ -1464,11 +1464,19 @@
       'Navigation': '🧭',
       'Diving and Surfacing': '🌊',
       'Guns': '💣',
-      'Boat Histories': '📜',
+      'Mechanicals (in progress)': '🔧',
       'Torpedoes': '💥',
       'Japanese Submarines and Torpedoes': '🎌',
       'Stories and More': '📖',
     };
+    // Every boat's history category ("USS Cod History", "USS Pampanito
+    // History", and any added later) shares the scroll, by pattern
+    // (22 December 2026).  _test/test_category_icons.py reads both.
+    const BOAT_HISTORY_ICON = '📜';
+    const BOAT_HISTORY_RE = /^USS .+ History$/;
+    function categoryIcon(category) {
+      return CAT_ICONS[category] || (BOAT_HISTORY_RE.test(category) ? BOAT_HISTORY_ICON : '📄');
+    }
 
     let allGroups = [];
     let activeCategory = 'all';
@@ -1637,7 +1645,7 @@
         card.tabIndex = 0;
         card.setAttribute('role', 'button');
         card.setAttribute('aria-label', `${group.category}, ${group.faqs.length} FAQs`);
-        const icon = CAT_ICONS[group.category] || '📄';
+        const icon = categoryIcon(group.category);
         card.innerHTML = `
           <span class="cat-card-icon">${icon}</span>
           <div class="cat-card-body">
