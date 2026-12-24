@@ -65,5 +65,8 @@ jobs:
       - name: Categories editor asks before an unsaved FAQ edit is lost
         run: python _test/browser/categories_unsaved.py --browser ${{ matrix.browser }}
 
+      - name: Categories editor never saves over an answer changed elsewhere
+        run: python _test/browser/categories_stale.py --browser ${{ matrix.browser }}
+
       - name: Boat history category shows its headings; glossary matches apostrophes and plurals
         run: python _test/browser/faq_category_headings_glossary.py --browser ${{ matrix.browser }}
