@@ -1,6 +1,77 @@
 {
   "entries": [
     {
+      "week_ending": "2026-12-25",
+      "from": "2026-12-18",
+      "to": "2026-12-25",
+      "generated": "2026-12-25T08:13:19-08:00",
+      "commits_total": 39,
+      "commits_listed": 6,
+      "totals": [
+        {
+          "label": "Answers",
+          "was": 377,
+          "now": 395
+        },
+        {
+          "label": "Videos",
+          "was": 103,
+          "now": 103
+        },
+        {
+          "label": "Museums listed",
+          "was": 20,
+          "now": 20
+        },
+        {
+          "label": "Museum pages",
+          "was": 2,
+          "now": 2
+        }
+      ],
+      "groups": [
+        {
+          "area": "Answers",
+          "changes": [
+            {
+              "sha": "949032e",
+              "summary": "Choosing USS Pampanito History on the FAQ page now groups her answers under the same headings as her boat page, in the same order."
+            },
+            {
+              "sha": "7c1a148",
+              "summary": "Tables in answers are easier to read: they slide sideways on a phone, show their lines on the museum pages, and read row by row in Ask the Docent."
+            }
+          ]
+        },
+        {
+          "area": "Reference material",
+          "changes": [
+            {
+              "sha": "0023db3",
+              "summary": "USS Pampanito has her own history section, written by docent Dwight Naset: 35 answers on her building, her six war patrols, and the rescue of 73 Allied prisoners of war."
+            }
+          ]
+        },
+        {
+          "area": "Pages and layout",
+          "changes": [
+            {
+              "sha": "84361e2",
+              "summary": "More words show their glossary definition when you point at them: plurals such as \"depth charges\" and \"POWs\", and \"pharmacist’s mate\" however its apostrophe is typed."
+            },
+            {
+              "sha": "7f6d594",
+              "summary": "Ask the Docent no longer quotes the 1946 Navy manual. When none of our answers fits your question, it offers to pass it to our historians."
+            },
+            {
+              "sha": "bb0755f",
+              "summary": "New on the About page: how this site was built, with a video of the technical workflow."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "week_ending": "2026-12-18",
       "from": "2026-12-11",
       "to": "2026-12-18",
