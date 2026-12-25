@@ -2670,6 +2670,15 @@
         .join('');
     }
 
+    // The one boat every record in a category is tagged to, or '' when the
+    // category is 'all', mixes boats, or has a record with no boat.
+    function categoryBoat(category) {
+      if (!category || category === 'all') return '';
+      const group = allGroups.find(g => g.category === category);
+      const boats = new Set(((group && group.faqs) || []).map(f => f.boat || ''));
+      return boats.size === 1 ? [...boats][0] : '';
+    }
+
     function render() {
       const q = searchQuery.toLowerCase();
       const content = document.getElementById('content');
@@ -2691,10 +2700,17 @@
       // one, by the same rules as the museum page (web/faq-headings.js).
       // The section key is prefixed so a heading named like a category is
       // never mistaken for that category's section.
+      // A boat's history category (every record in it tagged to that one
+      // boat, such as USS Pampanito History) is grouped the same way, so the
+      // category view and the boat view show the same headings in the same
+      // order (Irving, 24 December 2026).  A category that mixes boats, or
+      // has untagged records, keeps its plain list: a heading belongs to a
+      // boat's story, not to a general topic.
       let byHeading = false;
-      if (activeBoat) {
+      const groupBoat = activeBoat || categoryBoat(activeCategory);
+      if (groupBoat) {
         const headed = FaqHeadings.group(groups.flatMap(g => g.faqs),
-          (boatInfo.get(activeBoat) || {}).heading_order);
+          (boatInfo.get(groupBoat) || {}).heading_order);
         if (headed) {
           byHeading = true;
           groups = headed.map(h => ({ category: h.heading, key: 'heading:' + FaqHeadings.headingKey(h.heading), faqs: h.faqs }));

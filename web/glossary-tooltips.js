@@ -124,12 +124,41 @@
     return /[A-Za-z0-9]/.test(char || '');
   }
 
+  // A term matches whichever apostrophe the answer uses: Word and the
+  // editors' paste turn "Pharmacist's mate" into "Pharmacist’s mate", and
+  // the glossary is typed with the straight one.  A plural "s" still matches
+  // ("pharmacist mates").  Both rules: Irving, 24 December 2026.
+  const APOSTROPHES = /['\u2019]/g;
+
+  // Terms whose plural is usually a different word in the answers, so the
+  // plural "s" is not matched for them: "sinks" (washbasins) is not Sink,
+  // "leaves" (the verb) is not Leave, hull "marks" are not Mark, "STS"
+  // (special treatment steel) is not ST, "positions" (billets) is not
+  // Position, and "ports" (harbours, flood ports) is not Port.  Measured
+  // on the 395 public answers, 24 December 2026.
+  const NO_PLURAL = new Set(['sink', 'leave', 'mark', 'st', 'position', 'port']);
+
+  function termKey(value) {
+    return String(value || '').replace(APOSTROPHES, "'").toLowerCase();
+  }
+
+  // The entry for a matched piece of text: the term as written, else the
+  // term without a plural "s".  The exact form is tried first, so a term
+  // that itself ends in "s" is never cut short.
+  function findEntry(value) {
+    const key = termKey(value);
+    return glossaryByTerm.get(key)
+      || (key.endsWith('s') && !NO_PLURAL.has(key.slice(0, -1)) ? glossaryByTerm.get(key.slice(0, -1)) : null)
+      || null;
+  }
+
   function getMatcher(entries) {
     const terms = entries
       .map(entry => entry.term)
       .filter(Boolean)
       .sort((left, right) => right.length - left.length)
-      .map(escapeRegex);
+      .map(term => escapeRegex(term).replace(APOSTROPHES, "['\u2019]")
+        + (NO_PLURAL.has(termKey(term)) ? '' : 's?'));
     if (!terms.length) {
       return null;
     }
@@ -180,7 +209,7 @@
         continue;
       }
 
-      const entry = glossaryByTerm.get(value.toLowerCase());
+      const entry = findEntry(value);
       if (!entry) {
         continue;
       }
@@ -233,7 +262,7 @@
     if (!target) {
       return null;
     }
-    return glossaryByTerm.get(String(target.dataset.glossaryTerm || '').toLowerCase()) || null;
+    return glossaryByTerm.get(termKey(target.dataset.glossaryTerm)) || null;
   }
 
   function positionTooltip(target, node) {
@@ -337,7 +366,7 @@
     glossaryByTerm = new Map(
       glossaryEntries
         .filter(entry => entry && entry.term)
-        .map(entry => [String(entry.term).toLowerCase(), entry])
+        .map(entry => [termKey(entry.term), entry])
     );
     termMatcher = getMatcher(glossaryEntries);
   }

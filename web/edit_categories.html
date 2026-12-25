@@ -1380,7 +1380,10 @@
           const area = editor.querySelector('.faq-edit-area');
           area.innerHTML = faq.text || '';
           // As drawn, so a change is anything that differs from this.
-          faqSnapshot = { id: faq.chunk_id, title: editor.querySelector('.faq-edit-question').value, html: area.innerHTML };
+          // base: the record as this page loaded it, for the check before
+          // saving that nobody changed it elsewhere in the meantime.
+          faqSnapshot = { id: faq.chunk_id, title: editor.querySelector('.faq-edit-question').value, html: area.innerHTML,
+                          base: { title: faq.title || '', text: faq.text || '' } };
           wireRichToolbar(host);
           enableDocxDrop(host, area, document.getElementById('edit-category-name-status'));
         }
@@ -1393,6 +1396,7 @@
     // A change is found by comparing with what was drawn, not by listening for
     // typing: a Word file dropped on the answer and the toolbar change it too.
     let faqSnapshot = null;
+    const STALE_MESSAGE = 'This answer was changed elsewhere. Reload it before saving.';
     function openFaqState() {
       if (!editingFaqId) return null;
       const ed = document.querySelector(`#edit-category-faqs .edit-faq-editor[data-id="${CSS.escape(editingFaqId)}"]`);
@@ -1515,6 +1519,20 @@
       setEditStatus('edit-category-name-status', 'Saving…', '');
       try {
         if (faqEdit) {
+          // A save writes the whole question and answer from the copy this
+          // page loaded, so an edit made elsewhere since (the FAQ editor,
+          // another tab, another editor) would be overwritten without a word.
+          // Read the record as it stands now and refuse if it has changed;
+          // nothing is written, the category name included (Irving,
+          // 24 December 2026).
+          const base = faqSnapshot && faqSnapshot.id === faqEdit.chunkId ? faqSnapshot.base : null;
+          const now = await fetch(`${API}/admin/faq/${encodeURIComponent(faqEdit.chunkId)}`, { cache: 'no-store' });
+          if (!now.ok && now.status !== 404) throw new Error('Could not check the answer before saving. Nothing was saved; try again.');
+          const current = now.ok ? await now.json() : null;
+          if (!base || !current || current.title !== base.title || current.text !== base.text) {
+            setEditStatus('edit-category-name-status', STALE_MESSAGE, 'err');
+            return false;
+          }
           await sendJson(`${API}/admin/faq/${encodeURIComponent(faqEdit.chunkId)}`, {
             method: 'PUT',
             body: JSON.stringify({ title: faqEdit.question, text: faqEdit.answerHtml }),

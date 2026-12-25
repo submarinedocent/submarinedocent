@@ -69,3 +69,5 @@ hide 2de393e Links on Pampanito's page; announced with the load.
 say 0023db3 USS Pampanito has her own history section, written by docent Dwight Naset: 35 answers on her building, her six war patrols, and the rescue of 73 Allied prisoners of war.
 hide 3b61db5 Trash put-back for records deleted before the Trash; editing tool, not visitor news.
 hide 05882f4 Pampanito heading names; announced with the load.
+say 949032e Choosing USS Pampanito History on the FAQ page now groups her answers under the same headings as her boat page, in the same order.
+say 84361e2 More words show their glossary definition when you point at them: plurals such as "depth charges" and "POWs", and "pharmacist’s mate" however its apostrophe is typed.
