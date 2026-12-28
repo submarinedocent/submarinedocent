@@ -1512,6 +1512,19 @@ async def contact(
     return {"status": "logged", "note": note}
 
 
+@app.get("/healthz")
+def healthz():
+    """Render's health check (Irving, 27 December 2026).
+
+    Answers "ok" and nothing else: no corpus, no disk, no outside service.
+    /health calls Groq when its cached answer is stale, and a hung Groq makes
+    that take 8 seconds, past Render's 5-second limit, so a Groq outage would
+    read to Render as this site being down.  Keep this route free of any work
+    that can fail or wait for reasons other than the process being up.
+    """
+    return PlainTextResponse("ok", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/health")
 def health():
     return {
