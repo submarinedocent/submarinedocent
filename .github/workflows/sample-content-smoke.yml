@@ -126,6 +126,9 @@ jobs:
       - name: Staging noindex test
         run: python3 _test/test_noindex_staging.py
 
+      - name: Health check answers at once, with no login and no outside call
+        run: python3 _test/test_healthz.py
+
       - name: Upload folder seeding test
         run: python3 _test/test_seed_upload_dir.py
 
