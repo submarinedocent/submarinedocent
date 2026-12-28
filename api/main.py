@@ -12,6 +12,7 @@ import hmac
 import html
 import io
 import json
+import logging
 import math
 import os
 import re
@@ -1523,6 +1524,31 @@ def healthz():
     that can fail or wait for reasons other than the process being up.
     """
     return PlainTextResponse("ok", headers={"Cache-Control": "no-store"})
+
+
+class _QuietHealthCheckLog(logging.Filter):
+    """Drop successful /healthz lines from uvicorn's access log (Irving, 28 Dec 2026).
+
+    Render calls /healthz about every 5 seconds, which would bury real requests.
+    Only a 2xx answer to /healthz is dropped: a 4xx or 5xx, any other path, and
+    any line not shaped like uvicorn's access record still reach the log, so a
+    failing health check stays visible.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5:
+            path, status = str(args[2]).split("?", 1)[0], args[4]
+            if path == "/healthz" and isinstance(status, int) and 200 <= status < 300:
+                return False
+        return True
+
+
+# uvicorn sets up its loggers before it imports this module, so a filter added
+# here stays in place.  Added once, however many times the module is loaded.
+_access_logger = logging.getLogger("uvicorn.access")
+if not any(isinstance(f, _QuietHealthCheckLog) for f in _access_logger.filters):
+    _access_logger.addFilter(_QuietHealthCheckLog())
 
 
 @app.get("/health")
