@@ -164,13 +164,6 @@ CORPORA_DIR, SAMPLE_CONTENT_MODE, AUTO_SAMPLE_FALLBACK = _determine_corpora_dir(
 )
 
 
-def _csv_env(name: str, default: str) -> Tuple[str, ...]:
-    raw_value = os.getenv(name, default)
-    return tuple(part.strip() for part in raw_value.split(",") if part.strip())
-
-
-LEGACY_DOMAIN_HOSTS = set(_csv_env("LEGACY_DOMAIN_HOSTS", "submarinedocent.com,www.submarinedocent.com"))
-LEGACY_DOMAIN_TARGET = os.getenv("LEGACY_DOMAIN_TARGET", "https://submarinedocent.org").strip()
 DEFAULT_ROOT_REDIRECT = os.getenv("DEFAULT_ROOT_REDIRECT", "/web/welcome.html").strip() or "/web/welcome.html"
 RETURNING_VISITOR_REDIRECT = os.getenv("RETURNING_VISITOR_REDIRECT", "/web/faqs.html").strip() or "/web/faqs.html"
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip()
@@ -477,17 +470,6 @@ _BODY_LIMITS: Dict[str, int] = {
     "/transcribe": TRANSCRIBE_MAX_AUDIO_BYTES + 100_000,
     "/contact": TRANSCRIBE_MAX_AUDIO_BYTES + 100_000,
 }
-
-
-@app.middleware("http")
-async def redirect_legacy_domain(request: Request, call_next):
-    host = _request_host(request)
-    if host in LEGACY_DOMAIN_HOSTS:
-        target = f"{LEGACY_DOMAIN_TARGET}{request.url.path}"
-        if request.url.query:
-            target = f"{target}?{request.url.query}"
-        return RedirectResponse(url=target, status_code=308)
-    return await call_next(request)
 
 
 # A staging copy must not be indexed, or search engines list a second
