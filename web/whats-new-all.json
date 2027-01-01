@@ -1,6 +1,25 @@
 {
   "entries": [
     {
+      "week_ending": "2027-01-01",
+      "from": "2026-12-25",
+      "to": "2027-01-01",
+      "generated": "2027-01-01T09:05:32-08:00",
+      "commits_total": 1,
+      "commits_listed": 0,
+      "commits": [
+        {
+          "sha": "9439ff0",
+          "summary": "What's New: week ending 2026-12-25",
+          "date": "2026-12-25T16:13:19Z",
+          "area": "Pages and layout",
+          "files": 2,
+          "public": false,
+          "reason": "an editing screen, not a visitor page"
+        }
+      ]
+    },
+    {
       "week_ending": "2026-12-25",
       "from": "2026-12-18",
       "to": "2026-12-25",
