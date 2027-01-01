@@ -21,6 +21,7 @@ import threading
 import time
 import shutil
 import unicodedata
+import urllib.parse
 import uuid
 import httpx
 from typing import Dict, List, Tuple, Any, Optional
@@ -6429,6 +6430,11 @@ def _save_museums() -> None:
 
 _MUSEUM_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
+# Top-level addresses the site answers itself, so no museum may take them as a
+# slug: a museum called "recommendations" would never be reached, because the
+# short URL below answers first, and nothing would say so.
+RESERVED_MUSEUM_SLUGS = frozenset({"recommendations"})
+
 
 def _clean_museum_slug(raw: Any, museums: list, self_id: int | None = None) -> str:
     """Validate a museum slug, or raise.
@@ -6445,6 +6451,11 @@ def _clean_museum_slug(raw: Any, museums: list, self_id: int | None = None) -> s
         raise HTTPException(
             status_code=400,
             detail="slug must be lowercase letters, digits and hyphens, starting with a letter or digit",
+        )
+    if slug in RESERVED_MUSEUM_SLUGS:
+        raise HTTPException(
+            status_code=409,
+            detail=f"slug {slug!r} is reserved: the site already answers at /{slug}",
         )
     for m in museums:
         if self_id is not None and int(m.get("id") or 0) == self_id:
@@ -8814,6 +8825,28 @@ def museum_export(museum_id: int):
     return Response(buf.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{slug}-export-{stamp}.zip"',
                              "Cache-Control": "no-store"})
+
+
+# ── /recommendations: the handout card's address ─────────────────────────────
+# The printed card's QR code and its printed text both give
+# https://submarinedocent.org/recommendations (Irving, 1 January 2027).  The
+# card will not be reprinted, so this address must keep working.  A 302, not a
+# 301, so browsers do not cache the target and it can change later.  Answered in
+# a middleware so /recommendations/, /Recommendations and any other
+# capitalisation get the same single hop; a route would be case-sensitive and
+# would send the trailing slash through an extra redirect first.
+# RECOMMENDATIONS_CATEGORY must be the exact title of a category:
+# _test/test_recommendations_url.py fails if the seed has no such category.
+RECOMMENDATIONS_CATEGORY = "Recommendations"
+RECOMMENDATIONS_TARGET = "/web/faqs.html?cat=" + urllib.parse.quote(RECOMMENDATIONS_CATEGORY)
+
+
+@app.middleware("http")
+async def recommendations_short_url(request: Request, call_next):
+    if (request.method in ("GET", "HEAD")
+            and request.url.path.rstrip("/").lower() == "/recommendations"):
+        return RedirectResponse(url=RECOMMENDATIONS_TARGET, status_code=302)
+    return await call_next(request)
 
 
 # ── Museum short URLs ────────────────────────────────────────────────────────
