@@ -1567,9 +1567,17 @@
         lsSearchQuery = (params.get('ls_q') || '').trim();
         incidentsSearchQuery = (params.get('inc_q') || '').trim();
 
+        // The menu names the category a link opened.  A value the page does
+        // not know (misspelled, or a category since renamed) falls back to
+        // All categories and leaves the address.
         if (initialCategory) {
-          activeCategory = initialCategory;
+          if (allGroups.some(g => g.category === initialCategory)) {
+            activeCategory = initialCategory;
+          } else {
+            syncCategoryParam();
+          }
         }
+        document.getElementById('cat-select').value = activeCategory;
         const initialBoat = (params.get('boat') || '').trim();
         if (initialBoat) {
           activeBoat = initialBoat;
@@ -2399,8 +2407,22 @@
       render();
     }
 
+    // The address follows the menu: a category sets ?cat=, All categories
+    // removes it.  replaceState, not pushState, so Back still leaves the page
+    // as it always has.
+    function syncCategoryParam() {
+      const url = new URL(window.location.href);
+      if (activeCategory === 'all') {
+        url.searchParams.delete('cat');
+      } else {
+        url.searchParams.set('cat', activeCategory);
+      }
+      history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+
     document.getElementById('cat-select').addEventListener('change', e => {
       setCategory(e.target.value);
+      syncCategoryParam();
     });
 
     document.getElementById('search').addEventListener('input', e => {

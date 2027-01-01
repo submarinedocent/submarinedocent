@@ -50,3 +50,6 @@ jobs:
 
       - name: Museum page offers its FAQs' videos
         run: python _test/browser/museum_faq_video.py --browser ${{ matrix.browser }}
+
+      - name: A link to one FAQ category names it in the category menu
+        run: python _test/browser/faq_category_menu.py --browser ${{ matrix.browser }}
