@@ -71,3 +71,5 @@ hide 3b61db5 Trash put-back for records deleted before the Trash; editing tool, 
 hide 05882f4 Pampanito heading names; announced with the load.
 say 949032e Choosing USS Pampanito History on the FAQ page now groups her answers under the same headings as her boat page, in the same order.
 say 84361e2 More words show their glossary definition when you point at them: plurals such as "depth charges" and "POWs", and "pharmacist’s mate" however its apostrophe is typed.
+say e7a2069 New: Recommendations. Submarine movies, television and books our docents recommend, at submarinedocent.org/recommendations.
+say f8dd84b Links to a single FAQ category now show that category's name in the menu.
