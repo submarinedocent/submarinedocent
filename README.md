@@ -257,7 +257,6 @@ source answers a question.
 
 ### Host and redirect config
 
-- `LEGACY_DOMAIN_HOSTS`, `LEGACY_DOMAIN_TARGET` — legacy hostnames to redirect, and where to.
 - `DEFAULT_ROOT_REDIRECT` — first-visit landing page.
 - `RETURNING_VISITOR_REDIRECT` — landing page when the `visited` cookie is present.
 

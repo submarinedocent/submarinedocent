@@ -12,6 +12,7 @@ import hmac
 import html
 import io
 import json
+import logging
 import math
 import os
 import re
@@ -164,13 +165,6 @@ CORPORA_DIR, SAMPLE_CONTENT_MODE, AUTO_SAMPLE_FALLBACK = _determine_corpora_dir(
 )
 
 
-def _csv_env(name: str, default: str) -> Tuple[str, ...]:
-    raw_value = os.getenv(name, default)
-    return tuple(part.strip() for part in raw_value.split(",") if part.strip())
-
-
-LEGACY_DOMAIN_HOSTS = set(_csv_env("LEGACY_DOMAIN_HOSTS", "submarinedocent.com,www.submarinedocent.com"))
-LEGACY_DOMAIN_TARGET = os.getenv("LEGACY_DOMAIN_TARGET", "https://submarinedocent.org").strip()
 DEFAULT_ROOT_REDIRECT = os.getenv("DEFAULT_ROOT_REDIRECT", "/web/welcome.html").strip() or "/web/welcome.html"
 RETURNING_VISITOR_REDIRECT = os.getenv("RETURNING_VISITOR_REDIRECT", "/web/faqs.html").strip() or "/web/faqs.html"
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip()
@@ -477,17 +471,6 @@ _BODY_LIMITS: Dict[str, int] = {
     "/transcribe": TRANSCRIBE_MAX_AUDIO_BYTES + 100_000,
     "/contact": TRANSCRIBE_MAX_AUDIO_BYTES + 100_000,
 }
-
-
-@app.middleware("http")
-async def redirect_legacy_domain(request: Request, call_next):
-    host = _request_host(request)
-    if host in LEGACY_DOMAIN_HOSTS:
-        target = f"{LEGACY_DOMAIN_TARGET}{request.url.path}"
-        if request.url.query:
-            target = f"{target}?{request.url.query}"
-        return RedirectResponse(url=target, status_code=308)
-    return await call_next(request)
 
 
 # A staging copy must not be indexed, or search engines list a second
@@ -1511,6 +1494,44 @@ async def contact(
     else:
         note = "Set HISTORIAN_EMAIL to enable delivery."
     return {"status": "logged", "note": note}
+
+
+@app.get("/healthz")
+def healthz():
+    """Render's health check (Irving, 27 December 2026).
+
+    Answers "ok" and nothing else: no corpus, no disk, no outside service.
+    /health calls Groq when its cached answer is stale, and a hung Groq makes
+    that take 8 seconds, past Render's 5-second limit, so a Groq outage would
+    read to Render as this site being down.  Keep this route free of any work
+    that can fail or wait for reasons other than the process being up.
+    """
+    return PlainTextResponse("ok", headers={"Cache-Control": "no-store"})
+
+
+class _QuietHealthCheckLog(logging.Filter):
+    """Drop successful /healthz lines from uvicorn's access log (Irving, 28 Dec 2026).
+
+    Render calls /healthz about every 5 seconds, which would bury real requests.
+    Only a 2xx answer to /healthz is dropped: a 4xx or 5xx, any other path, and
+    any line not shaped like uvicorn's access record still reach the log, so a
+    failing health check stays visible.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5:
+            path, status = str(args[2]).split("?", 1)[0], args[4]
+            if path == "/healthz" and isinstance(status, int) and 200 <= status < 300:
+                return False
+        return True
+
+
+# uvicorn sets up its loggers before it imports this module, so a filter added
+# here stays in place.  Added once, however many times the module is loaded.
+_access_logger = logging.getLogger("uvicorn.access")
+if not any(isinstance(f, _QuietHealthCheckLog) for f in _access_logger.filters):
+    _access_logger.addFilter(_QuietHealthCheckLog())
 
 
 @app.get("/health")
